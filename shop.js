@@ -7,7 +7,8 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const turns = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const catalogColumns = 11;
 const columnAngle = 2 * Math.PI / (catalogColumns * 3);
-let radius = 0;
+let baseRadius = 0;
+let coneSlope = 0;
 let perspective = 0;
 const photos = [];
 const activeTiles = new Map();
@@ -72,11 +73,14 @@ function createTile() {
 function render() {
   if (!pitchX || !photos.length) return;
   const catalogRows = Math.ceil(photos.length / catalogColumns);
-  // Only the front-facing arc is visible. Catalog columns repeat around the cylinder.
-  const horizon = Math.acos(radius / (radius + perspective));
+  // The normals of the sloped wall turn away from the camera at the same angle in every row.
+  const horizon = Math.acos(baseRadius / (baseRadius + perspective));
   const limitX = horizon / columnAngle;
-  const farScale = 1 + radius * (1 - Math.cos(horizon)) / perspective;
-  const limitY = (halfHeight / pitchY + .75) * farScale;
+  const visibleHeight = halfHeight + pitchY * .75;
+  const farScale = 1 + baseRadius * (1 - Math.cos(horizon)) / perspective;
+  // At the narrow end, smaller projected rows can be visible from farther away.
+  const limitY = visibleHeight * farScale / (pitchY * (1 - visibleHeight * coneSlope / perspective));
+  const tilt = Math.atan(coneSlope);
   const firstColumn = Math.ceil(-offset.x - limitX);
   const lastColumn = Math.floor(-offset.x + limitX);
   const firstRow = Math.ceil(-offset.y - limitY);
@@ -93,21 +97,20 @@ function render() {
   let nearest;
   let nearestDistance = Infinity;
   for (let row = firstRow; row <= lastRow; row++) {
+    const v = row + offset.y;
+    const y = v * pitchY;
+    const rowRadius = baseRadius + coneSlope * y;
     for (let column = firstColumn; column <= lastColumn; column++) {
       const u = column + offset.x;
-      const v = row + offset.y;
-      const u2 = u * u;
-      const v2 = v * v;
       const angle = u * columnAngle;
-      const x = radius * Math.sin(angle);
-      const y = v * pitchY;
-      const depth = 1 - Math.cos(angle);
-      const z = -radius * depth;
+      const cosine = Math.cos(angle);
+      const x = rowRadius * Math.sin(angle);
+      const z = rowRadius * cosine - baseRadius;
       const projectedScale = perspective / (perspective - z);
       const key = row + ',' + column;
       let tile = activeTiles.get(key);
       if (Math.abs(x) * projectedScale > halfWidth + pitchX * .75
-        || Math.abs(y) * projectedScale > halfHeight + pitchY * .75) {
+        || Math.abs(y) * projectedScale > visibleHeight) {
         if (tile) tile.element.hidden = true;
         continue;
       }
@@ -131,18 +134,19 @@ function render() {
 
       const { element } = tile;
       if (element.hidden) element.hidden = false;
-      element.style.transform = `translate(-50%, -50%) translate3d(${x}px, ${y}px, ${z}px) rotateY(${angle}rad)`;
-      const layer = 100 - Math.round(depth * 100);
+      // Rotate the rigid panel onto the cone's tangent plane.
+      element.style.transform = `translate(-50%, -50%) translate3d(${x}px, ${y}px, ${z}px) rotateY(${angle}rad) rotateX(${tilt}rad)`;
+      const layer = 100 + Math.round(z / baseRadius * 100);
       if (layer !== tile.layer) {
         element.style.zIndex = String(layer);
         tile.layer = layer;
       }
-      const opacity = Math.max(.54, 1 - depth * .9).toFixed(2);
+      const opacity = Math.max(.54, 1 - (1 - cosine) * .9).toFixed(2);
       if (opacity !== tile.opacity) {
         element.style.setProperty('--tile-opacity', opacity);
         tile.opacity = opacity;
       }
-      const distance = u2 + v2;
+      const distance = u * u + v * v;
       if (distance < nearestDistance) {
         nearest = element;
         nearestDistance = distance;
@@ -157,17 +161,23 @@ function render() {
 }
 
 function resizeWall() {
-  halfWidth = stage.clientWidth / 2;
-  halfHeight = stage.clientHeight / 2;
-  pitchX = stage.clientWidth / 3.08;
-  radius = pitchX / columnAngle;
-  perspective = radius * .85;
-  const gutter = pitchX * .16;
+  const { clientWidth, clientHeight } = stage;
+  halfWidth = clientWidth / 2;
+  halfHeight = clientHeight / 2;
+  // Keep the neighboring rows in view on wide screens without revealing five full columns.
+  pitchX = Math.min(clientWidth / 3.08, Math.max(clientWidth / 3.7, clientHeight / 2));
+  if (!pitchX) return;
+  baseRadius = pitchX / columnAngle;
+  perspective = baseRadius * .97;
+  const horizontalGutter = pitchX * .19;
+  const verticalGutter = pitchX * .22;
   const captionHeight = 14;
   const portraitRatio = 1.32;
-  const photoWidth = pitchX - gutter;
+  const photoWidth = pitchX - horizontalGutter;
   const photoHeight = photoWidth * portraitRatio;
-  pitchY = photoHeight + captionHeight + gutter;
+  pitchY = photoHeight + captionHeight + verticalGutter;
+  // Keep the entire visible frustum in front of its apex, including on tall screens.
+  coneSlope = Math.min(.22, perspective * .28 / (halfHeight + pitchY));
   stage.style.setProperty('--photo-width', photoWidth + 'px');
   stage.style.setProperty('--photo-height', photoHeight + 'px');
   stage.style.setProperty('--caption-height', captionHeight + 'px');
