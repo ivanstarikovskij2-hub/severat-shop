@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="SEVERAT SHOP — интерактивная витрина одежды, обуви и аксессуаров из подборок @modegenerat.">
+  <meta name="theme-color" content="#161816">
+  <title>SEVERAT SHOP — 3D-витрина</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="catalog.js" defer></script>
+  <script src="shop.js" defer></script>
+</head>
+<body>
+  <header class="top wrap">
+    <a class="wordmark" href="#home" aria-label="SEVERAT SHOP"><span class="mark" aria-hidden="true">✳</span> SEVERAT<span class="brand-shop">SHOP</span></a>
+    <nav aria-label="Основная навигация">
+      <a href="#catalog">Каталог</a>
+      <a href="#order">Как заказать</a>
+    </nav>
+    <a class="contact" href="https://t.me/modegenerate" target="_blank" rel="noopener">Telegram</a>
+  </header>
+
+  <main id="home">
+    <section class="hero wrap" aria-labelledby="title">
+      <p class="eyebrow"><span></span> Одежда · обувь · аксессуары</p>
+      <h1 id="title">SEVERAT<span> SHOP</span></h1>
+      <p class="lede">Вещи из подборок @modegenerat.<br>Двигай 3D-стену в любую сторону и открывай фотографии.</p>
+    </section>
+
+    <section class="catalog" id="catalog" aria-label="Каталог">
+      <div class="toolbar wrap">
+        <p class="position" id="position"></p>
+        <div class="filters" aria-label="Категории" hidden>
+          <button type="button" data-category="all" aria-pressed="true">Все</button>
+          <button type="button" data-category="clothing" aria-pressed="false">Одежда</button>
+          <button type="button" data-category="shoes" aria-pressed="false">Обувь</button>
+          <button type="button" data-category="accessories" aria-pressed="false">Аксессуары</button>
+        </div>
+        <div class="views" aria-label="Вид каталога">
+          <button type="button" data-view="ribbon" aria-pressed="true"><span aria-hidden="true">◈</span> 3D-лента</button>
+          <button type="button" data-view="grid" aria-pressed="false"><span aria-hidden="true">⊞</span> Сетка</button>
+        </div>
+      </div>
+      <div class="stage" id="stage" tabindex="0" role="region" aria-label="3D-стена с фотографиями. Для перемещения используйте четыре клавиши со стрелками">
+        <div class="track" id="track"></div>
+      </div>
+      <div class="grid wrap" id="grid" hidden></div>
+      <div class="controls wrap" id="controls">
+        <p>Перетаскивай стену мышью или пальцем</p>
+      </div>
+    </section>
+
+    <section class="order wrap" id="order" aria-labelledby="order-title">
+      <div>
+        <p class="eyebrow"><span></span> POIZON И ДОСТАВКА</p>
+        <h2 id="order-title">Как заказать</h2>
+      </div>
+      <div>
+        <p>Открой карточку и нажми «Спросить о вещи». В Telegram можно уточнить размер, цену, наличие и доставку. Если ищешь конкретную вещь с POIZON, отправь ссылку или фото.</p>
+        <a class="primary" href="https://t.me/modegenerate" target="_blank" rel="noopener">Написать в Telegram</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer wrap">
+    <a class="wordmark" href="#home"><span class="mark" aria-hidden="true">✳</span> SEVERAT<span class="brand-shop">SHOP</span></a>
+    <a href="https://t.me/modegenerat" target="_blank" rel="noopener">Подборки @modegenerat</a>
+  </footer>
+
+  <dialog id="details" aria-labelledby="detail-title">
+    <div class="detail">
+      <div class="detail-media"><img id="detail-image" alt=""><div id="detail-photos" class="photo-controls"></div></div>
+      <div class="detail-copy">
+        <button type="button" class="close" id="close" aria-label="Закрыть">×</button>
+        <p class="eyebrow" id="detail-category"></p>
+        <h2 id="detail-title"></h2>
+        <p id="detail-availability">Размеры, цену и наличие уточняй в Telegram.</p>
+        <a class="primary" id="detail-contact" target="_blank" rel="noopener">Спросить о вещи</a>
+        <a class="source" id="detail-source" target="_blank" rel="noopener">Открыть пост в канале</a>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>
