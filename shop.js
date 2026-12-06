@@ -170,7 +170,9 @@ function resizeWall() {
   const portraitRatio = 1.32;
   const rowPitchRatio = photoWidthRatio * portraitRatio + .22;
   const targetPhotos = Math.ceil(photos.length / 2);
-  const areaPerPhoto = clientWidth * clientHeight / targetPhotos;
+  // Narrow windows clip a larger share of the outer columns.
+  const portraitDensity = Math.max(1, Math.min(1.35, .52 * clientHeight / clientWidth));
+  const areaPerPhoto = clientWidth * clientHeight / (targetPhotos * portraitDensity);
   // Solve pitchX * (pitchX * rowPitchRatio + captionHeight) = areaPerPhoto.
   pitchX = (Math.sqrt(captionHeight ** 2 + 4 * rowPitchRatio * areaPerPhoto) - captionHeight) / (2 * rowPitchRatio);
   pitchY = pitchX * rowPitchRatio + captionHeight;
