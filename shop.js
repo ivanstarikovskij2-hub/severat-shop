@@ -1,10 +1,7 @@
 const categories = { clothing: 'Одежда', shoes: 'Обувь', accessories: 'Аксессуары' };
 const stage = document.querySelector('#stage');
 const track = document.querySelector('#track');
-const grid = document.querySelector('#grid');
-const controls = document.querySelector('#controls');
-const filters = document.querySelector('.filters');
-const position = document.querySelector('#position');
+const wallCursor = document.querySelector('#wall-cursor');
 const dialog = document.querySelector('#details');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const turns = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -26,33 +23,7 @@ const glideTime = 225;
 const maxGlide = 2.8;
 let drag = null;
 let suppressClick = false;
-let view = 'ribbon';
-let category = 'all';
 let opener;
-
-function card(item) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'card';
-  const image = new Image();
-  image.loading = 'lazy';
-  image.src = 'assets/' + item.photos[0] + '.jpg';
-  image.decoding = 'async';
-  image.alt = '';
-  image.draggable = false;
-  const label = document.createElement('span');
-  label.className = 'card-label';
-  const caption = document.createElement('small');
-  caption.textContent = categories[item.category];
-  const title = document.createElement('strong');
-  title.textContent = item.title;
-  label.append(caption, title);
-  button.append(image, label);
-  button.addEventListener('click', () => {
-    if (!suppressClick) showDetails(item, button, 0);
-  });
-  return button;
-}
 
 function mod(value, divisor) {
   return ((value % divisor) + divisor) % divisor;
@@ -69,8 +40,6 @@ function buildWall() {
   window.severatArtwork.forEach((item, index) => {
     photos.splice(index * catalogColumns + 8, 0, { item, photoIndex: 0 });
   });
-
-  position.textContent = photos.length + ' кадров';
 }
 
 function createTile() {
@@ -92,7 +61,7 @@ function createTile() {
 }
 
 function render() {
-  if (!pitchX || stage.hidden || !photos.length) return;
+  if (!pitchX || !photos.length) return;
   const catalogRows = Math.ceil(photos.length / catalogColumns);
   // Only the catalog repeats. The screen moves over continuous integer coordinates.
   const limitX = (halfWidth / pitchX + .75) / .72;
@@ -167,7 +136,6 @@ function render() {
 }
 
 function resizeWall() {
-  if (stage.hidden) return;
   halfWidth = stage.clientWidth / 2;
   halfHeight = stage.clientHeight / 2;
   pitchX = Math.max(98, halfWidth / 4);
@@ -218,19 +186,6 @@ function addMomentum(x, y, limit) {
   queueFrame();
 }
 
-function showCatalog() {
-  const isWall = view === 'ribbon';
-  stage.hidden = controls.hidden = position.hidden = !isWall;
-  grid.hidden = filters.hidden = isWall;
-  stopMotion();
-  if (isWall) resizeWall();
-  else {
-    const items = window.severatCatalog.filter(item => category === 'all' || item.category === category);
-    grid.replaceChildren(...items.map(item => card(item)));
-  }
-}
-
-
 function showDetails(item, button, photoIndex) {
   stopMotion();
   opener = button;
@@ -268,17 +223,6 @@ document.querySelector('#close').addEventListener('click', () => dialog.close())
 dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
 dialog.addEventListener('close', () => opener?.focus({ preventScroll: true }));
 
-for (const attribute of ['category', 'view']) {
-  const buttons = document.querySelectorAll(`[data-${attribute}]`);
-  buttons.forEach(button => button.addEventListener('click', () => {
-    if (button.getAttribute('aria-pressed') === 'true') return;
-    if (attribute === 'category') category = button.dataset.category;
-    else view = button.dataset.view;
-    buttons.forEach(candidate => candidate.setAttribute('aria-pressed', String(candidate === button)));
-    showCatalog();
-  }));
-}
-
 stage.addEventListener('keydown', event => {
   if (!Object.hasOwn(turns, event.key)) return;
   const [x, y] = turns[event.key];
@@ -308,12 +252,35 @@ stage.addEventListener('wheel', event => {
   else addMomentum(dx / 105, dy / 105, maxGlide);
 }, { passive: false });
 
+function hideWallCursor() {
+  stage.classList.remove('cursor-ready');
+}
+
+function followWallCursor(event) {
+  if (event.pointerType !== 'mouse') {
+    hideWallCursor();
+    return;
+  }
+  const bounds = stage.getBoundingClientRect();
+  const x = event.clientX - bounds.left - stage.clientLeft;
+  const y = event.clientY - bounds.top - stage.clientTop;
+  if (x < 0 || y < 0 || x >= stage.clientWidth || y >= stage.clientHeight) {
+    hideWallCursor();
+    return;
+  }
+  wallCursor.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+  stage.classList.add('cursor-ready');
+}
+
+stage.addEventListener('pointerenter', followWallCursor);
+stage.addEventListener('pointerleave', hideWallCursor);
 stage.addEventListener('pointerdown', event => {
   if (!event.isPrimary || event.button !== 0 || !pitchX) return;
   stopMotion();
   drag = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp, vx: 0, vy: 0, moved: false };
 });
 stage.addEventListener('pointermove', event => {
+  followWallCursor(event);
   if (drag?.id !== event.pointerId) return;
   const dx = event.clientX - drag.x;
   const dy = event.clientY - drag.y;
@@ -358,6 +325,7 @@ function endDrag(event) {
 
 window.addEventListener('pointerup', endDrag);
 window.addEventListener('pointercancel', endDrag);
+window.addEventListener('blur', hideWallCursor);
 new ResizeObserver(resizeWall).observe(stage);
 buildWall();
-showCatalog();
+resizeWall();
