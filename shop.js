@@ -6,7 +6,7 @@ const dialog = document.querySelector('#details');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const turns = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const catalogColumns = 11;
-const columnAngle = 2 * Math.PI / (catalogColumns * 3);
+const columnAngle = 2 * Math.PI / (catalogColumns * 5);
 let baseRadius = 0;
 let coneSlope = 0;
 let perspective = 0;
@@ -164,18 +164,20 @@ function resizeWall() {
   const { clientWidth, clientHeight } = stage;
   halfWidth = clientWidth / 2;
   halfHeight = clientHeight / 2;
-  const fittedPitch = Math.min(clientWidth / 3.08, Math.max(clientWidth / 3.7, clientHeight / 2));
-  pitchX = fittedPitch * .82;
-  if (!pitchX) return;
+  if (!clientWidth || !clientHeight || !photos.length) return;
+  const captionHeight = 14;
+  const photoWidthRatio = .81;
+  const portraitRatio = 1.32;
+  const rowPitchRatio = photoWidthRatio * portraitRatio + .22;
+  const targetPhotos = Math.ceil(photos.length / 2);
+  const areaPerPhoto = clientWidth * clientHeight / targetPhotos;
+  // Solve pitchX * (pitchX * rowPitchRatio + captionHeight) = areaPerPhoto.
+  pitchX = (Math.sqrt(captionHeight ** 2 + 4 * rowPitchRatio * areaPerPhoto) - captionHeight) / (2 * rowPitchRatio);
+  pitchY = pitchX * rowPitchRatio + captionHeight;
   baseRadius = pitchX / columnAngle;
   perspective = baseRadius * .97;
-  const horizontalGutter = pitchX * .19;
-  const verticalGutter = pitchX * .22;
-  const captionHeight = 14;
-  const portraitRatio = 1.32;
-  const photoWidth = pitchX - horizontalGutter;
+  const photoWidth = pitchX * photoWidthRatio;
   const photoHeight = photoWidth * portraitRatio;
-  pitchY = photoHeight + captionHeight + verticalGutter;
   // Keep the entire visible frustum in front of its apex, including on tall screens.
   coneSlope = Math.min(.22, perspective * .28 / (halfHeight + pitchY));
   stage.style.setProperty('--photo-width', photoWidth + 'px');
