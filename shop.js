@@ -52,8 +52,14 @@ function createTile() {
   image.alt = '';
   image.decoding = 'async';
   image.draggable = false;
-  element.append(image);
-  const tile = { element, image, photo: null };
+  const picture = document.createElement('span');
+  picture.className = 'card-photo';
+  picture.append(image);
+  const caption = document.createElement('span');
+  caption.className = 'card-caption';
+  caption.setAttribute('aria-hidden', 'true');
+  element.append(picture, caption);
+  const tile = { element, image, caption, photo: null };
   element.addEventListener('click', event => {
     if ((!suppressClick || event.detail === 0) && tile.photo) showDetails(tile.photo.item, element, tile.photo.photoIndex);
   });
@@ -108,6 +114,7 @@ function render() {
         if (tile.photo !== photo) {
           tile.photo = photo;
           tile.image.src = 'assets/' + photo.item.photos[photo.photoIndex] + '.jpg';
+          tile.caption.textContent = photo.item.title;
           const label = photo.item.art ? photo.item.title : photo.item.title + ', фото ' + (photo.photoIndex + 1);
           tile.element.setAttribute('aria-label', label);
         }
@@ -148,9 +155,13 @@ function resizeWall() {
   halfWidth = stage.clientWidth / 2;
   halfHeight = stage.clientHeight / 2;
   pitchX = Math.max(98, halfWidth / 4);
-  pitchY = Math.min(halfHeight / 1.68, pitchX * 1.32);
-  stage.style.setProperty('--photo-width', (pitchX * .85) + 'px');
-  stage.style.setProperty('--photo-height', (pitchY * .84) + 'px');
+  pitchY = Math.min(halfHeight / 1.68, pitchX * 1.42);
+  const captionHeight = 24;
+  const portraitRatio = 1.32;
+  const photoWidth = Math.min(pitchX * .84, (pitchY * .96 - captionHeight) / portraitRatio);
+  stage.style.setProperty('--photo-width', photoWidth + 'px');
+  stage.style.setProperty('--photo-height', (photoWidth * portraitRatio) + 'px');
+  stage.style.setProperty('--caption-height', captionHeight + 'px');
   stage.style.setProperty('--perspective', perspective + 'px');
   render();
 }
