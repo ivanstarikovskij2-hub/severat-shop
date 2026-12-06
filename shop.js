@@ -2,18 +2,22 @@ const categories = { clothing: 'Одежда', shoes: 'Обувь', accessories:
 const stage = document.querySelector('#stage');
 const track = document.querySelector('#track');
 const wallCursor = document.querySelector('#wall-cursor');
+const cameraControls = document.querySelector('#camera-controls');
 const dialog = document.querySelector('#details');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const turns = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const catalogColumns = 11;
-const columnAngle = 2 * Math.PI / (catalogColumns * 5);
+const depthRatio = 1.38;
+const taper = .032;
+const bow = .21;
+let columnAngle = 0;
 let baseRadius = 0;
-let coneSlope = 0;
-let perspective = 0;
+let depthRadius = 0;
+let focalLength = 0;
 const photos = [];
 const activeTiles = new Map();
 const spareTiles = [];
-const offset = { x: 0, y: 0 };
+const offset = { x: 0, y: 0, zoom: 1 };
 const target = { ...offset };
 let pitchX = 0;
 let pitchY = 0;
@@ -73,14 +77,11 @@ function createTile() {
 function render() {
   if (!pitchX || !photos.length) return;
   const catalogRows = Math.ceil(photos.length / catalogColumns);
-  // The normals of the sloped wall turn away from the camera at the same angle in every row.
-  const horizon = Math.acos(baseRadius / (baseRadius + perspective));
-  const limitX = horizon / columnAngle;
+  const cameraDistance = focalLength / offset.zoom;
+  const cameraShift = focalLength - cameraDistance;
+  const limitX = Math.PI / (2 * columnAngle);
   const visibleHeight = halfHeight + pitchY * .75;
-  const farScale = 1 + baseRadius * (1 - Math.cos(horizon)) / perspective;
-  // At the narrow end, smaller projected rows can be visible from farther away.
-  const limitY = visibleHeight * farScale / (pitchY * (1 - visibleHeight * coneSlope / perspective));
-  const tilt = Math.atan(coneSlope);
+  const limitY = visibleHeight * (cameraDistance + depthRadius) / (focalLength * pitchY);
   const firstColumn = Math.ceil(-offset.x - limitX);
   const lastColumn = Math.floor(-offset.x + limitX);
   const firstRow = Math.ceil(-offset.y - limitY);
@@ -99,18 +100,26 @@ function render() {
   for (let row = firstRow; row <= lastRow; row++) {
     const v = row + offset.y;
     const y = v * pitchY;
-    const rowRadius = baseRadius + coneSlope * y;
+    // Ease the profile toward its ends so the continuous rows keep a positive radius.
+    const height = y / halfHeight;
+    const falloff = 1 / Math.hypot(1, height);
+    const t = height * falloff;
+    const rowRadius = baseRadius * (1 + t * (taper - bow * t));
+    const slope = baseRadius * (taper - 2 * bow * t) * falloff ** 3 / halfHeight;
+    const horizon = depthRatio * (rowRadius - slope * y) / (cameraDistance + depthRadius);
     for (let column = firstColumn; column <= lastColumn; column++) {
       const u = column + offset.x;
       const angle = u * columnAngle;
       const cosine = Math.cos(angle);
-      const x = rowRadius * Math.sin(angle);
-      const z = rowRadius * cosine - baseRadius;
-      const projectedScale = perspective / (perspective - z);
+      const sine = Math.sin(angle);
+      const x = rowRadius * sine;
+      const z = depthRatio * rowRadius * cosine - depthRadius;
+      const projectedScale = focalLength / (cameraDistance - z);
       const key = row + ',' + column;
       let tile = activeTiles.get(key);
-      if (Math.abs(x) * projectedScale > halfWidth + pitchX * .75
-        || Math.abs(y) * projectedScale > visibleHeight) {
+      if (cosine <= horizon
+        || Math.abs(x) > halfWidth / projectedScale + pitchX * .75
+        || Math.abs(y) > halfHeight / projectedScale + pitchY * .75) {
         if (tile) tile.element.hidden = true;
         continue;
       }
@@ -134,9 +143,12 @@ function render() {
 
       const { element } = tile;
       if (element.hidden) element.hidden = false;
-      // Rotate the rigid panel onto the cone's tangent plane.
-      element.style.transform = `translate(-50%, -50%) translate3d(${x}px, ${y}px, ${z}px) rotateY(${angle}rad) rotateX(${tilt}rad)`;
-      const layer = 100 + Math.round(z / baseRadius * 100);
+      // Align the panel with the normal of the oval section and its vertical profile.
+      const normalX = depthRatio * sine;
+      const yaw = Math.atan2(normalX, cosine);
+      const tilt = Math.atan2(depthRatio * slope, Math.hypot(normalX, cosine));
+      element.style.transform = `translate(-50%, -50%) translate3d(${x}px, ${y}px, ${z + cameraShift}px) rotateY(${yaw}rad) rotateX(${tilt}rad)`;
+      const layer = 100 + Math.round(z / depthRadius * 100);
       if (layer !== tile.layer) {
         element.style.zIndex = String(layer);
         tile.layer = layer;
@@ -169,23 +181,23 @@ function resizeWall() {
   const photoWidthRatio = .81;
   const portraitRatio = 1.32;
   const rowPitchRatio = photoWidthRatio * portraitRatio + .22;
-  const targetPhotos = Math.ceil(photos.length / 2);
+  const targetPhotos = Math.ceil(photos.length * .64);
   // Narrow windows clip a larger share of the outer columns.
   const portraitDensity = Math.max(1, Math.min(1.35, .52 * clientHeight / clientWidth));
   const areaPerPhoto = clientWidth * clientHeight / (targetPhotos * portraitDensity);
   // Solve pitchX * (pitchX * rowPitchRatio + captionHeight) = areaPerPhoto.
   pitchX = (Math.sqrt(captionHeight ** 2 + 4 * rowPitchRatio * areaPerPhoto) - captionHeight) / (2 * rowPitchRatio);
   pitchY = pitchX * rowPitchRatio + captionHeight;
-  baseRadius = pitchX / columnAngle;
-  perspective = baseRadius * .97;
+  baseRadius = halfWidth * 1.69 + pitchX * .4;
+  depthRadius = baseRadius * depthRatio;
+  columnAngle = pitchX / baseRadius;
+  focalLength = depthRadius * 1.33;
   const photoWidth = pitchX * photoWidthRatio;
   const photoHeight = photoWidth * portraitRatio;
-  // Keep the entire visible frustum in front of its apex, including on tall screens.
-  coneSlope = Math.min(.22, perspective * .28 / (halfHeight + pitchY));
   stage.style.setProperty('--photo-width', photoWidth + 'px');
   stage.style.setProperty('--photo-height', photoHeight + 'px');
   stage.style.setProperty('--caption-height', captionHeight + 'px');
-  stage.style.setProperty('--perspective', perspective + 'px');
+  stage.style.setProperty('--perspective', focalLength + 'px');
   render();
 }
 
@@ -196,6 +208,7 @@ function stopMotion() {
   momentum = { x: 0, y: 0 };
   target.x = offset.x;
   target.y = offset.y;
+  target.zoom = offset.zoom;
   stage.classList.remove('moving');
 }
 
@@ -212,14 +225,17 @@ function drawFrame(now) {
   const follow = reducedMotion.matches ? 1 : 1 - Math.exp(-elapsed / smoothing);
   offset.x += (target.x - offset.x) * follow;
   offset.y += (target.y - offset.y) * follow;
+  offset.zoom += (target.zoom - offset.zoom) * follow;
 
-  const remaining = Math.hypot(target.x - offset.x, target.y - offset.y) + Math.hypot(momentum.x, momentum.y) * glideTime;
+  const remaining = Math.hypot(target.x - offset.x, target.y - offset.y, (target.zoom - offset.zoom) * 4)
+    + Math.hypot(momentum.x, momentum.y) * glideTime;
   if (remaining > .005) {
     render();
     animation = requestAnimationFrame(drawFrame);
   } else {
     offset.x = target.x;
     offset.y = target.y;
+    offset.zoom = target.zoom;
     render();
     stopMotion();
   }
@@ -282,6 +298,24 @@ document.querySelector('#close').addEventListener('click', () => dialog.close())
 dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
 dialog.addEventListener('close', () => opener?.focus({ preventScroll: true }));
 
+cameraControls.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button || !pitchX) return;
+  const step = Number(button.dataset.zoom);
+  if (step) {
+    target.zoom = Math.max(.76, Math.min(1.55, target.zoom * 1.18 ** step));
+  } else {
+    const rows = Math.ceil(photos.length / catalogColumns);
+    momentum.x = 0;
+    momentum.y = 0;
+    // Return to the closest repeat of the starting view.
+    target.x = Math.round(offset.x / catalogColumns) * catalogColumns;
+    target.y = Math.round(offset.y / rows) * rows;
+    target.zoom = 1;
+  }
+  queueFrame();
+});
+
 stage.addEventListener('keydown', event => {
   if (!Object.hasOwn(turns, event.key)) return;
   const [x, y] = turns[event.key];
@@ -303,8 +337,8 @@ stage.addEventListener('wheel', event => {
   if (!horizontal && !vertical) return;
   event.preventDefault();
   const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1;
-  const dx = horizontal ? -event.deltaX * unit / pitchX : 0;
-  const dy = horizontal ? 0 : -event.deltaY * unit / pitchY;
+  const dx = horizontal ? -event.deltaX * unit / (pitchX * offset.zoom) : 0;
+  const dy = horizontal ? 0 : -event.deltaY * unit / (pitchY * offset.zoom);
   target.x += dx;
   target.y += dy;
   if (reducedMotion.matches) queueFrame();
@@ -316,7 +350,7 @@ function hideWallCursor() {
 }
 
 function followWallCursor(event) {
-  if (event.pointerType !== 'mouse') {
+  if (event.pointerType !== 'mouse' || cameraControls.contains(event.target)) {
     hideWallCursor();
     return;
   }
@@ -336,7 +370,7 @@ stage.addEventListener('pointerleave', hideWallCursor);
 stage.addEventListener('pointermove', followWallCursor);
 stage.addEventListener('dragstart', event => event.preventDefault());
 stage.addEventListener('pointerdown', event => {
-  if (!event.isPrimary || event.button !== 0 || !pitchX) return;
+  if (!event.isPrimary || event.button !== 0 || !pitchX || cameraControls.contains(event.target)) return;
   stopMotion();
   suppressClick = false;
   drag = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp, vx: 0, vy: 0, moved: false };
@@ -360,8 +394,8 @@ window.addEventListener('pointermove', event => {
   drag.x = event.clientX;
   drag.y = event.clientY;
   drag.time = event.timeStamp;
-  target.x += dx / pitchX;
-  target.y += dy / pitchY;
+  target.x += dx / (pitchX * offset.zoom);
+  target.y += dy / (pitchY * offset.zoom);
   queueFrame();
 });
 
@@ -370,8 +404,8 @@ function endDrag(event) {
   if (drag.moved) {
     const pause = Math.max(0, event.timeStamp - drag.time);
     if (!reducedMotion.matches && event.type === 'pointerup' && pause < 210) {
-      const vx = drag.vx / pitchX;
-      const vy = drag.vy / pitchY;
+      const vx = drag.vx / (pitchX * offset.zoom);
+      const vy = drag.vy / (pitchY * offset.zoom);
       const speed = Math.hypot(vx, vy);
       if (speed > .00012) {
         const weight = .72 * Math.exp(-pause / 150);

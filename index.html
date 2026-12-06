@@ -7,9 +7,9 @@
   <meta name="theme-color" content="#eee9df">
   <title>SEVERAT SHOP — 3D-витрина</title>
   <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
-  <link rel="stylesheet" href="style.css?v=soft-perspective">
+  <link rel="stylesheet" href="style.css?v=barrel-wall">
   <script src="catalog.js" defer></script>
-  <script src="shop.js?v=conical-wall-overview-responsive" defer></script>
+  <script src="shop.js?v=barrel-wall" defer></script>
 </head>
 <body id="home">
   <header class="masthead shell">
@@ -25,6 +25,11 @@
     <div class="frame">
       <div class="stage" id="stage" tabindex="0" role="region" aria-label="3D-стена с фотографиями. Перетаскивайте мышью или пальцем либо используйте клавиши со стрелками">
         <div class="track" id="track"></div>
+        <div class="camera-controls" id="camera-controls" role="group" aria-label="Масштаб 3D-галереи">
+          <button type="button" data-zoom="1" aria-label="Приблизить">+</button>
+          <button type="button" data-zoom="-1" aria-label="Отдалить">−</button>
+          <button type="button" data-zoom="0" aria-label="Сбросить вид">Сброс</button>
+        </div>
         <span class="wall-cursor" id="wall-cursor" aria-hidden="true"><span></span></span>
       </div>
     </div>

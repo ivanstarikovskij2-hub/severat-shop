@@ -145,6 +145,27 @@ h1, h2, p { margin: 0; }
 .track .card:focus-visible .card-photo::after { background: #1311101c; }
 .track .card:focus-visible { outline-color: #fbf0df; }
 
+.camera-controls {
+  position: absolute;
+  right: clamp(8px, 1.25vw, 24px);
+  bottom: clamp(8px, 1.25vw, 24px);
+  z-index: 3;
+  display: flex;
+  gap: 5px;
+}
+.camera-controls button {
+  min-width: 40px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid #6b6660;
+  background: #080808ed;
+  color: #e6ddd0;
+  font-size: .75rem;
+  cursor: pointer;
+}
+.camera-controls button:hover { border-color: #d3c7b5; }
+.camera-controls button:focus-visible { outline-color: #fbf0df; outline-offset: 2px; }
+
 .wall-cursor {
   display: none;
   position: absolute;
