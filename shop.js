@@ -6,15 +6,16 @@ const dialog = document.querySelector('#details');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const turns = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const catalogColumns = 11;
-let perspective = 960;
+const columnAngle = 2 * Math.PI / (catalogColumns * 3);
+let radius = 0;
+let perspective = 0;
 const photos = [];
 const activeTiles = new Map();
 const spareTiles = [];
-const offset = { x: .5, y: .5 };
+const offset = { x: 0, y: 0 };
 const target = { ...offset };
 let pitchX = 0;
 let pitchY = 0;
-let gutter = 0;
 let halfWidth = 0;
 let halfHeight = 0;
 let animation = 0;
@@ -71,10 +72,11 @@ function createTile() {
 function render() {
   if (!pitchX || !photos.length) return;
   const catalogRows = Math.ceil(photos.length / catalogColumns);
-  // Only the catalog repeats. The screen moves over continuous integer coordinates.
-  const curvature = Math.max(.25, 1.1 * pitchX / halfWidth);
-  const limitX = (halfWidth / pitchX + .75) / .32;
-  const limitY = (halfHeight / pitchY + .75) / .46;
+  // Only the front-facing arc is visible. Catalog columns repeat around the cylinder.
+  const horizon = Math.acos(radius / (radius + perspective));
+  const limitX = horizon / columnAngle;
+  const farScale = 1 + radius * (1 - Math.cos(horizon)) / perspective;
+  const limitY = (halfHeight / pitchY + .75) * farScale;
   const firstColumn = Math.ceil(-offset.x - limitX);
   const lastColumn = Math.floor(-offset.x + limitX);
   const firstRow = Math.ceil(-offset.y - limitY);
@@ -96,15 +98,16 @@ function render() {
       const v = row + offset.y;
       const u2 = u * u;
       const v2 = v * v;
-      const arcX = u * curvature;
-      const arcX2 = arcX * arcX;
-      const curveY = 1 + .15 * v2;
-      const rowScale = .57 + .69 / (1 + arcX2);
-      const x = pitchX * (.32 * u + .98 * Math.atan(arcX) / curvature);
-      const y = v * pitchY * (.82 + .18 / curveY) * rowScale;
+      const angle = u * columnAngle;
+      const x = radius * Math.sin(angle);
+      const y = v * pitchY;
+      const depth = 1 - Math.cos(angle);
+      const z = -radius * depth;
+      const projectedScale = perspective / (perspective - z);
       const key = row + ',' + column;
       let tile = activeTiles.get(key);
-      if (Math.abs(x) > halfWidth + pitchX * .75 || Math.abs(y) > halfHeight + pitchY * .75) {
+      if (Math.abs(x) * projectedScale > halfWidth + pitchX * .75
+        || Math.abs(y) * projectedScale > halfHeight + pitchY * .75) {
         if (tile) tile.element.hidden = true;
         continue;
       }
@@ -127,20 +130,8 @@ function render() {
       }
 
       const { element } = tile;
-      const depth = .94 * arcX2 / (1 + arcX2) + .35 * v2 / (v2 + 7);
-      const scale = 1 + depth;
-      const yaw = Math.atan(u * .82) * .46 / (1 + .22 * Math.abs(x) / halfWidth);
-      const pitch = -Math.atan(v * .72) * .52;
-      // Include the off-center viewing angle when sizing each card's projected face.
-      const yawCos = Math.cos(yaw);
-      const facingX = yawCos - x / perspective * Math.sin(yaw);
-      const facingY = Math.cos(pitch) + y / perspective * yawCos * Math.sin(pitch);
-      const localPitchX = pitchX * (.32 + .98 / (1 + arcX2));
-      const localPitchY = pitchY * rowScale * (.82 + .18 * (2 - curveY) / (curveY * curveY));
-      const widthScale = (localPitchX - gutter) * scale / ((pitchX - gutter) * Math.max(.65, facingX));
-      const heightScale = (localPitchY - gutter) * scale / ((pitchY - gutter) * Math.max(.65, facingY));
       if (element.hidden) element.hidden = false;
-      element.style.transform = `translate(-50%, -50%) translate3d(${x * scale}px, ${y * scale}px, ${-depth * perspective}px) rotateY(${yaw}rad) rotateX(${pitch}rad) scale(${widthScale}, ${heightScale})`;
+      element.style.transform = `translate(-50%, -50%) translate3d(${x}px, ${y}px, ${z}px) rotateY(${angle}rad)`;
       const layer = 100 - Math.round(depth * 100);
       if (layer !== tile.layer) {
         element.style.zIndex = String(layer);
@@ -168,15 +159,14 @@ function render() {
 function resizeWall() {
   halfWidth = stage.clientWidth / 2;
   halfHeight = stage.clientHeight / 2;
-  perspective = Math.max(960, stage.clientWidth * .64);
-  gutter = Math.max(8, Math.min(18, stage.clientWidth * .011));
+  pitchX = stage.clientWidth / 3.08;
+  radius = pitchX / columnAngle;
+  perspective = radius * .85;
+  const gutter = pitchX * .16;
   const captionHeight = 14;
   const portraitRatio = 1.32;
-  const targetWidth = Math.max(79, stage.clientWidth / 8.7 - gutter);
-  const maxWidth = (stage.clientHeight / 3.5 - captionHeight - gutter) / portraitRatio;
-  const photoWidth = Math.min(targetWidth, maxWidth);
+  const photoWidth = pitchX - gutter;
   const photoHeight = photoWidth * portraitRatio;
-  pitchX = photoWidth + gutter;
   pitchY = photoHeight + captionHeight + gutter;
   stage.style.setProperty('--photo-width', photoWidth + 'px');
   stage.style.setProperty('--photo-height', photoHeight + 'px');
