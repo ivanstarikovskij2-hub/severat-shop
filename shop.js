@@ -6,7 +6,7 @@ const dialog = document.querySelector('#details');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const turns = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const catalogColumns = 11;
-let perspective = 1500;
+let perspective = 960;
 const photos = [];
 const activeTiles = new Map();
 const spareTiles = [];
@@ -129,8 +129,8 @@ function render() {
       const { element } = tile;
       const depth = .94 * arcX2 / (1 + arcX2) + .35 * v2 / (v2 + 7);
       const scale = 1 + depth;
-      const yaw = Math.atan(arcX) * .48;
-      const pitch = -Math.atan(v * .22) * .35;
+      const yaw = Math.atan(u * .82) * .46 / (1 + .22 * Math.abs(x) / halfWidth);
+      const pitch = -Math.atan(v * .72) * .52;
       // Include the off-center viewing angle when sizing each card's projected face.
       const yawCos = Math.cos(yaw);
       const facingX = yawCos - x / perspective * Math.sin(yaw);
@@ -168,7 +168,7 @@ function render() {
 function resizeWall() {
   halfWidth = stage.clientWidth / 2;
   halfHeight = stage.clientHeight / 2;
-  perspective = Math.max(1500, stage.clientWidth * .9);
+  perspective = Math.max(960, stage.clientWidth * .64);
   gutter = Math.max(8, Math.min(18, stage.clientWidth * .011));
   const captionHeight = 14;
   const portraitRatio = 1.32;
