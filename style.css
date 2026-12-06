@@ -16,8 +16,8 @@ body {
   margin: 0;
   min-height: 100svh;
   padding-bottom: var(--margin);
-  background: linear-gradient(#000000f6, #000000f6), #080808 url("paper.jpg") center top / cover no-repeat;
-  color: #bdbab6;
+  background: var(--paper) url("paper.jpg") center top / cover no-repeat;
+  color: var(--ink);
 }
 a { color: inherit; text-decoration: none; }
 button { color: inherit; font: inherit; cursor: pointer; }
@@ -35,10 +35,10 @@ h1, h2, p { margin: 0; }
 .brand {
   width: clamp(68px, 9.2svh, 96px);
   line-height: 0;
-  mix-blend-mode: screen;
+  mix-blend-mode: multiply;
 }
 .brand a { display: block; border-radius: 50%; }
-.brand img { display: block; width: 100%; height: auto; filter: invert(1); opacity: .9; }
+.brand img { display: block; width: 100%; height: auto; }
 .contact {
   position: absolute;
   right: 0;
@@ -48,7 +48,7 @@ h1, h2, p { margin: 0; }
   font-size: .875rem;
   font-weight: 700;
 }
-.contact:hover { color: #e8e4df; }
+.contact:hover { color: var(--accent); }
 .contact::after {
   content: "";
   position: absolute;
@@ -60,8 +60,8 @@ h1, h2, p { margin: 0; }
 #catalog { scroll-margin-top: var(--masthead); }
 .frame {
   padding-block: var(--frame-padding);
-  border-block: 1px solid #2a2a2a;
-  background: #141414;
+  border-block: 1px solid #b5a99b;
+  background: #cabdab30;
 }
 .stage {
   position: relative;

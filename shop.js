@@ -6,7 +6,7 @@ const dialog = document.querySelector('#details');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const turns = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const catalogColumns = 11;
-const perspective = 1050;
+let perspective = 1500;
 const photos = [];
 const activeTiles = new Map();
 const spareTiles = [];
@@ -127,15 +127,18 @@ function render() {
       const { element } = tile;
       const depth = .50 * u2 / (u2 + 14) + .29 * v2 / (v2 + 7);
       const scale = 1 + depth;
-      const yaw = Math.atan(u * .18) * 58;
-      const pitch = -Math.atan(v * .22) * 48;
-      // Size each card against the local projected spacing so both gutters stay close to the same width.
+      const yaw = Math.atan(u * .14) * .35;
+      const pitch = -Math.atan(v * .18) * .28;
+      // Include the off-center viewing angle when sizing each card's projected face.
+      const yawCos = Math.cos(yaw);
+      const facingX = yawCos - x / perspective * Math.sin(yaw);
+      const facingY = Math.cos(pitch) + y / perspective * yawCos * Math.sin(pitch);
       const localPitchX = pitchX * (.72 + .28 * (2 - curveX) / (curveX * curveX));
       const localPitchY = pitchY * rowScale * (.82 + .18 * (2 - curveY) / (curveY * curveY));
-      const widthScale = (localPitchX - gutter) * scale / ((pitchX - gutter) * Math.cos(yaw * Math.PI / 180));
-      const heightScale = (localPitchY - gutter) * scale / ((pitchY - gutter) * Math.cos(pitch * Math.PI / 180));
+      const widthScale = (localPitchX - gutter) * scale / ((pitchX - gutter) * Math.max(.65, facingX));
+      const heightScale = (localPitchY - gutter) * scale / ((pitchY - gutter) * Math.max(.65, facingY));
       if (element.hidden) element.hidden = false;
-      element.style.transform = `translate(-50%, -50%) translate3d(${x * scale}px, ${y * scale}px, ${-depth * perspective}px) rotateY(${yaw}deg) rotateX(${pitch}deg) scale(${widthScale}, ${heightScale})`;
+      element.style.transform = `translate(-50%, -50%) translate3d(${x * scale}px, ${y * scale}px, ${-depth * perspective}px) rotateY(${yaw}rad) rotateX(${pitch}rad) scale(${widthScale}, ${heightScale})`;
       const layer = 100 - Math.round(depth * 100);
       if (layer !== tile.layer) {
         element.style.zIndex = String(layer);
@@ -163,6 +166,7 @@ function render() {
 function resizeWall() {
   halfWidth = stage.clientWidth / 2;
   halfHeight = stage.clientHeight / 2;
+  perspective = Math.max(1500, stage.clientWidth * .9);
   gutter = Math.max(8, Math.min(18, stage.clientWidth * .011));
   const captionHeight = 14;
   const portraitRatio = 1.32;
