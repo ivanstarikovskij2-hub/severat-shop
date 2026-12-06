@@ -9,11 +9,10 @@ const dialog = document.querySelector('#details');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const turns = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const catalogColumns = 11;
-const trackColumns = 14;
-const trackRows = 8;
 const perspective = 1050;
 const photos = [];
-const tiles = [];
+const activeTiles = new Map();
+const spareTiles = [];
 const offset = { x: .5, y: .5 };
 let pitchX = 0;
 let pitchY = 0;
@@ -23,7 +22,8 @@ let animation = 0;
 let lastFrame = 0;
 let momentum = { x: 0, y: 0 };
 let focusedTile;
-const glideTime = 52;
+const glideTime = 225;
+const maxGlide = 2.8;
 let drag = null;
 let suppressClick = false;
 let view = 'ribbon';
@@ -70,65 +70,93 @@ function buildWall() {
     photos.splice(index * catalogColumns + 8, 0, { item, photoIndex: 0 });
   });
 
-  for (let row = 0; row < trackRows; row++) {
-    for (let column = 0; column < trackColumns; column++) {
-      const element = document.createElement('button');
-      element.type = 'button';
-      element.className = 'card';
-      element.hidden = true;
-      element.tabIndex = -1;
-      const image = new Image();
-      image.alt = '';
-      image.decoding = 'async';
-      image.draggable = false;
-      element.append(image);
-      const tile = { column, row, element, image, photo: null };
-      element.addEventListener('click', () => {
-        if (!suppressClick && tile.photo) showDetails(tile.photo.item, element, tile.photo.photoIndex);
-      });
-      tiles.push(tile);
-    }
-  }
-  track.append(...tiles.map(tile => tile.element));
   position.textContent = photos.length + ' кадров';
+}
+
+function createTile() {
+  const element = document.createElement('button');
+  element.type = 'button';
+  element.className = 'card';
+  element.tabIndex = -1;
+  const image = new Image();
+  image.alt = '';
+  image.decoding = 'async';
+  image.draggable = false;
+  element.append(image);
+  const tile = { element, image, photo: null };
+  element.addEventListener('click', () => {
+    if (!suppressClick && tile.photo) showDetails(tile.photo.item, element, tile.photo.photoIndex);
+  });
+  track.append(element);
+  return tile;
 }
 
 function render() {
   if (!pitchX || stage.hidden || !photos.length) return;
   const catalogRows = Math.ceil(photos.length / catalogColumns);
+  // Only the catalog repeats. The screen moves over continuous integer coordinates.
+  const limitX = (halfWidth / pitchX + .75) / .72;
+  const limitY = (halfHeight / pitchY + .75) / .68;
+  const firstColumn = Math.ceil(-offset.x - limitX);
+  const lastColumn = Math.floor(-offset.x + limitX);
+  const firstRow = Math.ceil(-offset.y - limitY);
+  const lastRow = Math.floor(-offset.y + limitY);
+  for (const [key, tile] of activeTiles) {
+    if (tile.column >= firstColumn && tile.column <= lastColumn && tile.row >= firstRow && tile.row <= lastRow) continue;
+    tile.element.hidden = true;
+    tile.element.tabIndex = -1;
+    if (focusedTile === tile.element) focusedTile = undefined;
+    activeTiles.delete(key);
+    spareTiles.push(tile);
+  }
+
   let nearest;
   let nearestDistance = Infinity;
-  for (const tile of tiles) {
-    const { element } = tile;
-    // The tile pool wraps beyond the viewport in both directions.
-    const u = mod(tile.column + offset.x + trackColumns / 2, trackColumns) - trackColumns / 2;
-    const v = mod(tile.row + offset.y + trackRows / 2, trackRows) - trackRows / 2;
-    const x = Math.sin(u * .145) * pitchX / .145;
-    const y = v * pitchY * (1 - u * u * .005);
-    const depth = u * u * .008 + v * v * .018;
-    const scale = 1 / (1 + depth);
-    const hidden = Math.abs(x * scale) > halfWidth + pitchX * .55
-      || Math.abs(y * scale) > halfHeight + pitchY * .55;
-    if (element.hidden !== hidden) element.hidden = hidden;
-    if (hidden) continue;
+  for (let row = firstRow; row <= lastRow; row++) {
+    for (let column = firstColumn; column <= lastColumn; column++) {
+      const u = column + offset.x;
+      const v = row + offset.y;
+      const u2 = u * u;
+      const v2 = v * v;
+      const x = u * pitchX * (.72 + .28 / (1 + .10 * u2));
+      const y = v * pitchY * (.82 + .18 / (1 + .15 * v2)) * (.83 + .17 / (1 + .08 * u2));
+      const key = row + ',' + column;
+      let tile = activeTiles.get(key);
+      if (Math.abs(x) > halfWidth + pitchX * .75 || Math.abs(y) > halfHeight + pitchY * .75) {
+        if (tile) tile.element.hidden = true;
+        continue;
+      }
 
-    const row = mod(Math.round(v - offset.y) + 1, catalogRows);
-    const column = mod(Math.round(u - offset.x) + 1 + row * 3, catalogColumns);
-    const photo = photos[(row * catalogColumns + column) % photos.length];
-    if (tile.photo !== photo) {
-      tile.photo = photo;
-      tile.image.src = 'assets/' + photo.item.photos[photo.photoIndex] + '.jpg';
-      const label = photo.item.art ? photo.item.title : photo.item.title + ', фото ' + (photo.photoIndex + 1);
-      element.setAttribute('aria-label', label);
-    }
+      if (!tile) {
+        tile = spareTiles.pop() ?? createTile();
+        tile.row = row;
+        tile.column = column;
+        activeTiles.set(key, tile);
+        const catalogRow = mod(row + 1, catalogRows);
+        const catalogColumn = mod(column + 1 + catalogRow * 3, catalogColumns);
+        const photo = photos[(catalogRow * catalogColumns + catalogColumn) % photos.length];
+        if (tile.photo !== photo) {
+          tile.photo = photo;
+          tile.image.src = 'assets/' + photo.item.photos[photo.photoIndex] + '.jpg';
+          const label = photo.item.art ? photo.item.title : photo.item.title + ', фото ' + (photo.photoIndex + 1);
+          tile.element.setAttribute('aria-label', label);
+        }
+      }
 
-    element.style.transform = `translate(-50%, -50%) translate3d(${x}px, ${y}px, ${-depth * perspective}px) rotateY(${u * 8.5}deg) rotateX(${-v * 8}deg)`;
-    element.style.zIndex = String(1000 - Math.round(depth * 1000));
-    element.style.setProperty('--brightness', Math.max(.54, 1 - depth * 1.15).toFixed(3));
-    const distance = u * u + v * v;
-    if (distance < nearestDistance) {
-      nearest = element;
-      nearestDistance = distance;
+      const { element } = tile;
+      const depth = .50 * u2 / (u2 + 14) + .29 * v2 / (v2 + 7);
+      const scale = 1 + depth;
+      const yaw = Math.atan(u * .18) * 58;
+      const pitch = -Math.atan(v * .22) * 48;
+      element.hidden = false;
+      element.style.transform = `translate(-50%, -50%) translate3d(${x * scale}px, ${y * scale}px, ${-depth * perspective}px) rotateY(${yaw}deg) rotateX(${pitch}deg)`;
+      element.style.zIndex = String(1000 - Math.round(depth * 1000));
+      element.style.setProperty('--brightness', Math.max(.54, 1 - depth * .9).toFixed(3));
+      const distance = u2 + v2;
+      if (distance < nearestDistance) {
+        nearest = element;
+        nearestDistance = distance;
+      }
     }
   }
   if (nearest !== focusedTile) {
@@ -158,7 +186,7 @@ function stopMotion() {
 }
 
 function drawFrame(now) {
-  const elapsed = Math.min(now - lastFrame, 32);
+  const elapsed = Math.min(50, Math.max(0, now - lastFrame));
   lastFrame = now;
   const decay = Math.exp(-elapsed / glideTime);
   const travel = glideTime * (1 - decay);
@@ -167,7 +195,7 @@ function drawFrame(now) {
   momentum.x *= decay;
   momentum.y *= decay;
   render();
-  if (Math.hypot(momentum.x, momentum.y) > .00014) animation = requestAnimationFrame(drawFrame);
+  if (Math.hypot(momentum.x, momentum.y) * glideTime > .015) animation = requestAnimationFrame(drawFrame);
   else stopMotion();
 }
 
@@ -176,6 +204,18 @@ function queueFrame() {
     lastFrame = performance.now();
     animation = requestAnimationFrame(drawFrame);
   }
+}
+
+function addMomentum(x, y, limit) {
+  momentum.x += x;
+  momentum.y += y;
+  const speed = Math.hypot(momentum.x, momentum.y);
+  const cap = limit / glideTime;
+  if (speed > cap) {
+    momentum.x *= cap / speed;
+    momentum.y *= cap / speed;
+  }
+  queueFrame();
 }
 
 function showCatalog() {
@@ -247,12 +287,26 @@ stage.addEventListener('keydown', event => {
   if (reducedMotion.matches) {
     offset.x += x * .75;
     offset.y += y * .75;
+    queueFrame();
   } else {
-    momentum.x = x * .75 / glideTime;
-    momentum.y = y * .75 / glideTime;
+    addMomentum(x * .75 / glideTime, y * .75 / glideTime, maxGlide);
   }
-  queueFrame();
 });
+
+stage.addEventListener('wheel', event => {
+  if (drag || !pitchX || event.ctrlKey) return;
+  const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+  const vertical = event.shiftKey || stage.contains(document.activeElement);
+  if (!horizontal && !vertical) return;
+  event.preventDefault();
+  const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1;
+  const dx = horizontal ? -event.deltaX * unit / pitchX : 0;
+  const dy = horizontal ? 0 : -event.deltaY * unit / pitchY;
+  offset.x += dx;
+  offset.y += dy;
+  if (reducedMotion.matches) queueFrame();
+  else addMomentum(dx / 105, dy / 105, maxGlide);
+}, { passive: false });
 
 stage.addEventListener('pointerdown', event => {
   if (!event.isPrimary || event.button !== 0 || !pitchX) return;
@@ -287,14 +341,13 @@ function endDrag(event) {
   if (drag?.id !== event.pointerId) return;
   if (drag.moved) {
     const pause = Math.max(0, event.timeStamp - drag.time);
-    if (!reducedMotion.matches && event.type === 'pointerup' && pause < 85) {
+    if (!reducedMotion.matches && event.type === 'pointerup' && pause < 210) {
       const vx = drag.vx / pitchX;
       const vy = drag.vy / pitchY;
       const speed = Math.hypot(vx, vy);
-      if (speed > 0) {
-        const weight = Math.min(.38 * Math.exp(-pause / 45), .32 / (glideTime * speed));
-        momentum = { x: vx * weight, y: vy * weight };
-        queueFrame();
+      if (speed > .00012) {
+        const weight = .90 * Math.exp(-pause / 150);
+        addMomentum(vx * weight, vy * weight, maxGlide);
       }
     }
     stage.classList.remove('dragging');
