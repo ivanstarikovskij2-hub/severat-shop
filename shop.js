@@ -14,6 +14,7 @@ const offset = { x: .5, y: .5 };
 const target = { ...offset };
 let pitchX = 0;
 let pitchY = 0;
+let gutter = 0;
 let halfWidth = 0;
 let halfHeight = 0;
 let animation = 0;
@@ -94,8 +95,11 @@ function render() {
       const v = row + offset.y;
       const u2 = u * u;
       const v2 = v * v;
-      const x = u * pitchX * (.72 + .28 / (1 + .10 * u2));
-      const y = v * pitchY * (.82 + .18 / (1 + .15 * v2)) * (.83 + .17 / (1 + .08 * u2));
+      const curveX = 1 + .10 * u2;
+      const curveY = 1 + .15 * v2;
+      const rowScale = .83 + .17 / (1 + .08 * u2);
+      const x = u * pitchX * (.72 + .28 / curveX);
+      const y = v * pitchY * (.82 + .18 / curveY) * rowScale;
       const key = row + ',' + column;
       let tile = activeTiles.get(key);
       if (Math.abs(x) > halfWidth + pitchX * .75 || Math.abs(y) > halfHeight + pitchY * .75) {
@@ -125,8 +129,13 @@ function render() {
       const scale = 1 + depth;
       const yaw = Math.atan(u * .18) * 58;
       const pitch = -Math.atan(v * .22) * 48;
+      // Size each card against the local projected spacing so both gutters stay close to the same width.
+      const localPitchX = pitchX * (.72 + .28 * (2 - curveX) / (curveX * curveX));
+      const localPitchY = pitchY * rowScale * (.82 + .18 * (2 - curveY) / (curveY * curveY));
+      const widthScale = (localPitchX - gutter) * scale / ((pitchX - gutter) * Math.cos(yaw * Math.PI / 180));
+      const heightScale = (localPitchY - gutter) * scale / ((pitchY - gutter) * Math.cos(pitch * Math.PI / 180));
       if (element.hidden) element.hidden = false;
-      element.style.transform = `translate(-50%, -50%) translate3d(${x * scale}px, ${y * scale}px, ${-depth * perspective}px) rotateY(${yaw}deg) rotateX(${pitch}deg)`;
+      element.style.transform = `translate(-50%, -50%) translate3d(${x * scale}px, ${y * scale}px, ${-depth * perspective}px) rotateY(${yaw}deg) rotateX(${pitch}deg) scale(${widthScale}, ${heightScale})`;
       const layer = 100 - Math.round(depth * 100);
       if (layer !== tile.layer) {
         element.style.zIndex = String(layer);
@@ -154,13 +163,17 @@ function render() {
 function resizeWall() {
   halfWidth = stage.clientWidth / 2;
   halfHeight = stage.clientHeight / 2;
-  pitchX = Math.max(98, halfWidth / 4);
-  pitchY = Math.min(halfHeight / 1.68, pitchX * 1.42);
-  const captionHeight = 24;
+  gutter = Math.max(8, Math.min(18, stage.clientWidth * .011));
+  const captionHeight = 14;
   const portraitRatio = 1.32;
-  const photoWidth = Math.min(pitchX * .84, (pitchY * .96 - captionHeight) / portraitRatio);
+  const targetWidth = Math.max(79, stage.clientWidth / 8.7 - gutter);
+  const maxWidth = (stage.clientHeight / 3.5 - captionHeight - gutter) / portraitRatio;
+  const photoWidth = Math.min(targetWidth, maxWidth);
+  const photoHeight = photoWidth * portraitRatio;
+  pitchX = photoWidth + gutter;
+  pitchY = photoHeight + captionHeight + gutter;
   stage.style.setProperty('--photo-width', photoWidth + 'px');
-  stage.style.setProperty('--photo-height', (photoWidth * portraitRatio) + 'px');
+  stage.style.setProperty('--photo-height', photoHeight + 'px');
   stage.style.setProperty('--caption-height', captionHeight + 'px');
   stage.style.setProperty('--perspective', perspective + 'px');
   render();
