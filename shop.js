@@ -72,8 +72,9 @@ function render() {
   if (!pitchX || !photos.length) return;
   const catalogRows = Math.ceil(photos.length / catalogColumns);
   // Only the catalog repeats. The screen moves over continuous integer coordinates.
-  const limitX = (halfWidth / pitchX + .75) / .44;
-  const limitY = (halfHeight / pitchY + .75) / .50;
+  const curvature = Math.max(.25, 1.1 * pitchX / halfWidth);
+  const limitX = (halfWidth / pitchX + .75) / .32;
+  const limitY = (halfHeight / pitchY + .75) / .46;
   const firstColumn = Math.ceil(-offset.x - limitX);
   const lastColumn = Math.floor(-offset.x + limitX);
   const firstRow = Math.ceil(-offset.y - limitY);
@@ -95,10 +96,11 @@ function render() {
       const v = row + offset.y;
       const u2 = u * u;
       const v2 = v * v;
-      const arcX = u * .23;
+      const arcX = u * curvature;
+      const arcX2 = arcX * arcX;
       const curveY = 1 + .15 * v2;
-      const rowScale = .62 + .38 / (1 + .075 * u2);
-      const x = pitchX * (.44 * u + .56 * Math.atan(arcX) / .23);
+      const rowScale = .57 + .69 / (1 + arcX2);
+      const x = pitchX * (.32 * u + .98 * Math.atan(arcX) / curvature);
       const y = v * pitchY * (.82 + .18 / curveY) * rowScale;
       const key = row + ',' + column;
       let tile = activeTiles.get(key);
@@ -125,15 +127,15 @@ function render() {
       }
 
       const { element } = tile;
-      const depth = .67 * u2 / (u2 + 16) + .33 * v2 / (v2 + 7);
+      const depth = .94 * arcX2 / (1 + arcX2) + .35 * v2 / (v2 + 7);
       const scale = 1 + depth;
-      const yaw = Math.atan(arcX) * .39;
+      const yaw = Math.atan(arcX) * .48;
       const pitch = -Math.atan(v * .22) * .35;
       // Include the off-center viewing angle when sizing each card's projected face.
       const yawCos = Math.cos(yaw);
       const facingX = yawCos - x / perspective * Math.sin(yaw);
       const facingY = Math.cos(pitch) + y / perspective * yawCos * Math.sin(pitch);
-      const localPitchX = pitchX * (.44 + .56 / (1 + arcX * arcX));
+      const localPitchX = pitchX * (.32 + .98 / (1 + arcX2));
       const localPitchY = pitchY * rowScale * (.82 + .18 * (2 - curveY) / (curveY * curveY));
       const widthScale = (localPitchX - gutter) * scale / ((pitchX - gutter) * Math.max(.65, facingX));
       const heightScale = (localPitchY - gutter) * scale / ((pitchY - gutter) * Math.max(.65, facingY));
