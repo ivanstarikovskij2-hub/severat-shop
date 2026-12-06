@@ -164,8 +164,8 @@ function resizeWall() {
   const { clientWidth, clientHeight } = stage;
   halfWidth = clientWidth / 2;
   halfHeight = clientHeight / 2;
-  // Keep the neighboring rows in view on wide screens without revealing five full columns.
-  pitchX = Math.min(clientWidth / 3.08, Math.max(clientWidth / 3.7, clientHeight / 2));
+  const fittedPitch = Math.min(clientWidth / 3.08, Math.max(clientWidth / 3.7, clientHeight / 2));
+  pitchX = fittedPitch * .82;
   if (!pitchX) return;
   baseRadius = pitchX / columnAngle;
   perspective = baseRadius * .97;
