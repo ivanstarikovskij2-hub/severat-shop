@@ -84,15 +84,17 @@ h1, h2, p { margin: 0; }
   pointer-events: none;
   background: linear-gradient(180deg, #0004, transparent 4% 96%, #0004);
 }
-.track { position: absolute; inset: 0; z-index: 0; perspective: var(--perspective, 1050px); }
+.track { position: absolute; inset: 0; z-index: 0; }
 .track .card {
   position: absolute;
-  top: 50%;
-  left: 50%;
+  top: 0;
+  left: 0;
   display: grid;
   grid-template-rows: minmax(0, 1fr) var(--caption-height);
+  gap: var(--caption-gap);
   width: var(--photo-width);
-  height: calc(var(--photo-height) + var(--caption-height));
+  height: calc(var(--photo-height) + var(--caption-gap) + var(--caption-height));
+  transform-origin: 0 0;
   min-width: 0;
   padding: 0;
   overflow: hidden;
