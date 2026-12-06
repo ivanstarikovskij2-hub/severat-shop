@@ -59,11 +59,9 @@ h1, h2, p { margin: 0; }
 
 #catalog { scroll-margin-top: var(--masthead); }
 .frame {
-  padding: var(--frame-padding);
-  border: 1px solid #252525;
-  border-radius: 18px;
-  background: linear-gradient(155deg, #242424, #101010 49%, #202020 86%);
-  box-shadow: inset 0 0 0 2px #333, inset 0 0 0 3px #131313, 0 4px 13px #0008;
+  padding-block: var(--frame-padding);
+  border-block: 1px solid #2a2a2a;
+  background: #141414;
 }
 .stage {
   position: relative;
@@ -71,8 +69,6 @@ h1, h2, p { margin: 0; }
   overflow: hidden;
   cursor: grab;
   isolation: isolate;
-  border: 1px solid #151515;
-  border-radius: 10px;
   background: #040404;
   touch-action: none;
   user-select: none;
@@ -86,9 +82,7 @@ h1, h2, p { margin: 0; }
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  border-radius: inherit;
-  box-shadow: inset 0 0 12px #000a, inset 0 0 0 1px #ffffff18;
-  background: linear-gradient(90deg, #0004, transparent 9% 91%, #0004);
+  background: linear-gradient(180deg, #0004, transparent 4% 96%, #0004);
 }
 .track { position: absolute; inset: 0; z-index: 0; perspective: var(--perspective, 1050px); }
 .track .card {
@@ -251,8 +245,6 @@ dialog::backdrop { background: #171210bb; backdrop-filter: blur(5px); }
 .photo-controls button[aria-pressed=true] { background: var(--paper); color: var(--ink); }
 
 @media (max-width: 560px) {
-  .frame { border-radius: 13px; }
-  .stage { border-radius: 7px; }
   .detail { display: block; }
   .detail-media { min-height: 0; }
   .detail-media img { height: min(45svh, 360px); }
