@@ -11,6 +11,7 @@ const photos = [];
 const activeTiles = new Map();
 const spareTiles = [];
 const offset = { x: .5, y: .5 };
+const target = { ...offset };
 let pitchX = 0;
 let pitchY = 0;
 let halfWidth = 0;
@@ -53,8 +54,8 @@ function createTile() {
   image.draggable = false;
   element.append(image);
   const tile = { element, image, photo: null };
-  element.addEventListener('click', () => {
-    if (!suppressClick && tile.photo) showDetails(tile.photo.item, element, tile.photo.photoIndex);
+  element.addEventListener('click', event => {
+    if ((!suppressClick || event.detail === 0) && tile.photo) showDetails(tile.photo.item, element, tile.photo.photoIndex);
   });
   track.append(element);
   return tile;
@@ -117,10 +118,18 @@ function render() {
       const scale = 1 + depth;
       const yaw = Math.atan(u * .18) * 58;
       const pitch = -Math.atan(v * .22) * 48;
-      element.hidden = false;
+      if (element.hidden) element.hidden = false;
       element.style.transform = `translate(-50%, -50%) translate3d(${x * scale}px, ${y * scale}px, ${-depth * perspective}px) rotateY(${yaw}deg) rotateX(${pitch}deg)`;
-      element.style.zIndex = String(1000 - Math.round(depth * 1000));
-      element.style.setProperty('--brightness', Math.max(.54, 1 - depth * .9).toFixed(3));
+      const layer = 100 - Math.round(depth * 100);
+      if (layer !== tile.layer) {
+        element.style.zIndex = String(layer);
+        tile.layer = layer;
+      }
+      const opacity = Math.max(.54, 1 - depth * .9).toFixed(2);
+      if (opacity !== tile.opacity) {
+        element.style.setProperty('--tile-opacity', opacity);
+        tile.opacity = opacity;
+      }
       const distance = u2 + v2;
       if (distance < nearestDistance) {
         nearest = element;
@@ -151,6 +160,9 @@ function stopMotion() {
   animation = 0;
   lastFrame = 0;
   momentum = { x: 0, y: 0 };
+  target.x = offset.x;
+  target.y = offset.y;
+  stage.classList.remove('moving');
 }
 
 function drawFrame(now) {
@@ -158,17 +170,30 @@ function drawFrame(now) {
   lastFrame = now;
   const decay = Math.exp(-elapsed / glideTime);
   const travel = glideTime * (1 - decay);
-  offset.x += momentum.x * travel;
-  offset.y += momentum.y * travel;
+  target.x += momentum.x * travel;
+  target.y += momentum.y * travel;
   momentum.x *= decay;
   momentum.y *= decay;
-  render();
-  if (Math.hypot(momentum.x, momentum.y) * glideTime > .015) animation = requestAnimationFrame(drawFrame);
-  else stopMotion();
+  const smoothing = drag?.moved ? 27 : 46;
+  const follow = reducedMotion.matches ? 1 : 1 - Math.exp(-elapsed / smoothing);
+  offset.x += (target.x - offset.x) * follow;
+  offset.y += (target.y - offset.y) * follow;
+
+  const remaining = Math.hypot(target.x - offset.x, target.y - offset.y) + Math.hypot(momentum.x, momentum.y) * glideTime;
+  if (remaining > .005) {
+    render();
+    animation = requestAnimationFrame(drawFrame);
+  } else {
+    offset.x = target.x;
+    offset.y = target.y;
+    render();
+    stopMotion();
+  }
 }
 
 function queueFrame() {
   if (!animation) {
+    stage.classList.add('moving');
     lastFrame = performance.now();
     animation = requestAnimationFrame(drawFrame);
   }
@@ -229,8 +254,8 @@ stage.addEventListener('keydown', event => {
   event.preventDefault();
   if (event.target !== stage) stage.focus({ preventScroll: true });
   if (reducedMotion.matches) {
-    offset.x += x * .75;
-    offset.y += y * .75;
+    target.x += x * .75;
+    target.y += y * .75;
     queueFrame();
   } else {
     addMomentum(x * .75 / glideTime, y * .75 / glideTime, maxGlide);
@@ -246,8 +271,8 @@ stage.addEventListener('wheel', event => {
   const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1;
   const dx = horizontal ? -event.deltaX * unit / pitchX : 0;
   const dy = horizontal ? 0 : -event.deltaY * unit / pitchY;
-  offset.x += dx;
-  offset.y += dy;
+  target.x += dx;
+  target.y += dy;
   if (reducedMotion.matches) queueFrame();
   else addMomentum(dx / 105, dy / 105, maxGlide);
 }, { passive: false });
@@ -264,7 +289,7 @@ function followWallCursor(event) {
   const bounds = stage.getBoundingClientRect();
   const x = event.clientX - bounds.left - stage.clientLeft;
   const y = event.clientY - bounds.top - stage.clientTop;
-  if (x < 0 || y < 0 || x >= stage.clientWidth || y >= stage.clientHeight) {
+  if (x < 0 || y < 0 || x >= halfWidth * 2 || y >= halfHeight * 2) {
     hideWallCursor();
     return;
   }
@@ -274,13 +299,15 @@ function followWallCursor(event) {
 
 stage.addEventListener('pointerenter', followWallCursor);
 stage.addEventListener('pointerleave', hideWallCursor);
+stage.addEventListener('pointermove', followWallCursor);
+stage.addEventListener('dragstart', event => event.preventDefault());
 stage.addEventListener('pointerdown', event => {
   if (!event.isPrimary || event.button !== 0 || !pitchX) return;
   stopMotion();
+  suppressClick = false;
   drag = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp, vx: 0, vy: 0, moved: false };
 });
-stage.addEventListener('pointermove', event => {
-  followWallCursor(event);
+window.addEventListener('pointermove', event => {
   if (drag?.id !== event.pointerId) return;
   const dx = event.clientX - drag.x;
   const dy = event.clientY - drag.y;
@@ -293,14 +320,14 @@ stage.addEventListener('pointermove', event => {
     stage.classList.add('dragging');
   }
   const elapsed = Math.max(event.timeStamp - drag.time, 8);
-  const weight = firstMove ? 1 : 1 - Math.exp(-elapsed / 30);
+  const weight = firstMove ? 1 : 1 - Math.exp(-elapsed / 52);
   drag.vx += (dx / elapsed - drag.vx) * weight;
   drag.vy += (dy / elapsed - drag.vy) * weight;
   drag.x = event.clientX;
   drag.y = event.clientY;
   drag.time = event.timeStamp;
-  offset.x += dx / pitchX;
-  offset.y += dy / pitchY;
+  target.x += dx / pitchX;
+  target.y += dy / pitchY;
   queueFrame();
 });
 
@@ -313,19 +340,26 @@ function endDrag(event) {
       const vy = drag.vy / pitchY;
       const speed = Math.hypot(vx, vy);
       if (speed > .00012) {
-        const weight = .90 * Math.exp(-pause / 150);
+        const weight = .72 * Math.exp(-pause / 150);
         addMomentum(vx * weight, vy * weight, maxGlide);
       }
     }
     stage.classList.remove('dragging');
-    setTimeout(() => { suppressClick = false; }, 0);
   }
   drag = null;
 }
 
 window.addEventListener('pointerup', endDrag);
 window.addEventListener('pointercancel', endDrag);
-window.addEventListener('blur', hideWallCursor);
+stage.addEventListener('lostpointercapture', event => {
+  if (event.target === stage) endDrag(event);
+});
+window.addEventListener('blur', () => {
+  hideWallCursor();
+  stage.classList.remove('dragging');
+  drag = null;
+  stopMotion();
+});
 new ResizeObserver(resizeWall).observe(stage);
 buildWall();
 resizeWall();

@@ -5,8 +5,9 @@
   --muted: #625a54;
   --accent: #91332f;
   --rule: #a99c8f;
-  --margin: clamp(14px, 3.2vw, 56px);
-  --masthead: clamp(88px, 13svh, 130px);
+  --margin: clamp(8px, 1.25vw, 24px);
+  --masthead: clamp(78px, 10.6svh, 110px);
+  --frame-padding: clamp(5px, .58vw, 10px);
   font-family: Arial, Helvetica, sans-serif;
 }
 
@@ -24,7 +25,7 @@ h1, h2, p { margin: 0; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 
-.shell { width: min(calc(100% - var(--margin) * 2), 1720px); margin-inline: auto; }
+.shell { width: calc(100% - var(--margin) * 2); margin-inline: auto; }
 .masthead {
   position: relative;
   min-height: var(--masthead);
@@ -32,7 +33,7 @@ h1, h2, p { margin: 0; }
   place-items: center;
 }
 .brand {
-  width: clamp(74px, 10.6svh, 110px);
+  width: clamp(68px, 9.2svh, 96px);
   line-height: 0;
   mix-blend-mode: multiply;
 }
@@ -58,7 +59,7 @@ h1, h2, p { margin: 0; }
 
 #catalog { scroll-margin-top: var(--masthead); }
 .frame {
-  padding: clamp(6px, .75vw, 12px);
+  padding: var(--frame-padding);
   border: 1px solid var(--ink);
   border-radius: 18px;
   background: linear-gradient(155deg, #f5eee4, #c8baaa 49%, #f6f0e5 86%);
@@ -66,7 +67,7 @@ h1, h2, p { margin: 0; }
 }
 .stage {
   position: relative;
-  height: clamp(390px, calc(100svh - var(--masthead) - var(--margin) - 25px), 920px);
+  height: max(390px, calc(100svh - var(--masthead) - var(--margin) - var(--frame-padding) * 2 - 2px));
   overflow: hidden;
   cursor: grab;
   isolation: isolate;
@@ -74,6 +75,8 @@ h1, h2, p { margin: 0; }
   border-radius: 10px;
   background: #131110;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .stage:focus-visible { outline-offset: -3px; }
 .stage.dragging, .stage.dragging * { cursor: grabbing; }
@@ -102,17 +105,17 @@ h1, h2, p { margin: 0; }
   border-radius: 2px;
   background: #272321;
   cursor: inherit;
+  opacity: var(--tile-opacity, 1);
 }
 .card img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  user-select: none;
-  filter: brightness(var(--brightness, 1));
+  pointer-events: none;
+  -webkit-user-drag: none;
 }
-.track .card:hover, .track .card:focus-visible { border-color: #fbf0df; }
-.track .card:hover img, .track .card:focus-visible img { filter: none; }
+.stage:not(.moving) .card:hover, .track .card:focus-visible { border-color: #fbf0df; opacity: 1; }
 .track .card:focus-visible { outline-color: #fbf0df; }
 
 .wall-cursor {
