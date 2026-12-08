@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eee9df">
+  <title>Каталог — SEWERAT SHOP</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="catalog-page.css">
+  <script src="catalog.js" defer></script>
+  <script src="catalog-config.js" defer></script>
+  <script src="catalog-page.js" type="module"></script>
+</head>
+<body class="shop-catalog">
+  <header class="catalog-header">
+    <a href="./" class="catalog-back">← На главную</a>
+    <a href="./" class="catalog-brand"><img src="logo.png" width="210" height="203" alt="SEWERAT SHOP"></a>
+  </header>
+  <main class="catalog-main">
+    <h1>Каталог</h1>
+    <nav id="categories" class="catalog-categories" aria-label="Категории товаров"></nav>
+    <div id="products" class="catalog-grid"></div>
+  </main>
+  <dialog id="order" class="catalog-order" aria-labelledby="order-title">
+    <button id="order-close" class="catalog-close" type="button" aria-label="Закрыть форму">×</button>
+    <div class="catalog-order-preview">
+      <img id="order-image" alt="">
+    </div>
+    <div class="catalog-order-body">
+      <h2 id="order-title"></h2>
+      <form id="order-form">
+        <p id="size-note">Наличие выбранного размера уточним в Telegram.</p>
+        <fieldset id="order-fields">
+          <label>Размер
+            <select name="sizePreset" id="order-size" aria-describedby="size-note" required></select>
+          </label>
+          <label id="custom-size-field" hidden>Твой размер
+            <input id="custom-size" name="customSize" maxlength="32" placeholder="Например, 42 EU">
+          </label>
+          <label>Имя
+            <input name="name" autocomplete="given-name" required maxlength="100">
+          </label>
+          <label>Город или населённый пункт
+            <input name="city" autocomplete="address-level2" required maxlength="100">
+          </label>
+          <label>Telegram
+            <input name="contact" placeholder="@username" autocomplete="off" autocapitalize="off" spellcheck="false"
+              maxlength="33" pattern="@?[A-Za-z0-9_]{5,32}" title="Имя пользователя Telegram, например @example" required>
+          </label>
+          <label>Комментарий <span class="catalog-optional">(необязательно)</span>
+            <textarea name="comment" rows="2" maxlength="900"></textarea>
+          </label>
+        </fieldset>
+        <div id="order-challenge"></div>
+        <button id="order-submit" class="catalog-submit" type="submit" disabled>Отправить заявку</button>
+      </form>
+      <p id="order-error" role="alert"></p>
+      <p id="order-status" role="status" tabindex="-1"></p>
+    </div>
+  </dialog>
+</body>
+</html>

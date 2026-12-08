@@ -1,0 +1,30 @@
+.masthead:has(> .shop-catalog-entry) > .brand {
+  align-self: start;
+  margin-top: 3px;
+  width: min(clamp(68px, 9.2svh, 96px), calc(var(--masthead) - 27px));
+}
+
+.shop-catalog-entry {
+  position: absolute;
+  inset: auto auto 3px 50%;
+  transform: translateX(-50%);
+  padding: 3px 10px;
+  border: 1px solid #625a54;
+  border-radius: 2px;
+  background: #eee9df;
+  color: #24201c;
+  font-size: .68rem;
+  line-height: 1.2;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color .18s, color .18s;
+}
+
+.shop-catalog-entry:hover {
+  background: #24201c;
+  color: #eee9df;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shop-catalog-entry { transition: none; }
+}
