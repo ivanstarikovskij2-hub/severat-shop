@@ -9,10 +9,8 @@
   <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
   <link rel="stylesheet" href="style.css?v=radial-lens">
   <link rel="stylesheet" href="catalog-entry.css">
-  <link rel="stylesheet" href="gallery-backdrop.css">
   <script src="catalog.js" defer></script>
   <script src="shop.js?v=radial-lens" defer></script>
-  <script src="gallery-backdrop.js" type="module"></script>
 </head>
 <body id="home">
   <header class="masthead shell">
@@ -28,7 +26,6 @@
   <main id="catalog">
     <div class="frame">
       <div class="stage" id="stage" tabindex="0" role="region" aria-label="3D-стена с фотографиями. Перетаскивайте мышью или пальцем либо используйте клавиши со стрелками">
-        <canvas class="gallery-backdrop" data-gallery-backdrop data-strength="0.65" aria-hidden="true" hidden></canvas>
         <div class="track" id="track"></div>
         <div class="camera-controls" id="camera-controls" role="group" aria-label="Масштаб 3D-галереи">
           <button type="button" data-zoom="1" aria-label="Приблизить">+</button>
