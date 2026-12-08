@@ -1,0 +1,9 @@
+body#home {
+  background: linear-gradient(#eef1f325, #eef1f325),
+    #909194 url("asphalt.jpg") center top / 920px auto repeat;
+}
+
+#home #catalog > .frame {
+  background-color: transparent;
+  border-block-color: #7d7e81;
+}
