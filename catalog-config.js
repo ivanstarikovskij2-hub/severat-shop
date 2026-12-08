@@ -1,5 +1,5 @@
-// Public settings. Set the Worker origin and the public Turnstile site key after deployment.
+// Public Worker origin and Turnstile site key.
 window.seweratCatalogConfig = Object.freeze({
-  workerOrigin: '',
-  turnstileSiteKey: '',
+  workerOrigin: 'https://sewerat-shop-api.sewerat-shop-bot.workers.dev',
+  turnstileSiteKey: '0x4AAAAAAGlwHfUMG5JLJG25',
 });
