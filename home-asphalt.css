@@ -1,6 +1,5 @@
 body#home {
-  background: linear-gradient(#eef1f325, #eef1f325),
-    #909194 url("asphalt.jpg") center top / 920px auto repeat;
+  background: #e2e4e6 url("crumpled-paper.jpg") center top / max(920px, 100%) auto repeat;
 }
 
 #home #catalog > .frame {
