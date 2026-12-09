@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#e2e4e6">
   <title>Каталог — SEWERAT SHOP</title>
   <link rel="icon" type="image/png" href="favicon.png">
-  <link rel="stylesheet" href="catalog-page.css?v=outfit">
+  <link rel="stylesheet" href="catalog-page.css?v=final-motion">
   <script src="catalog.js" defer></script>
   <script src="catalog-config.js" defer></script>
-  <script src="catalog-page.js?v=outfit" type="module"></script>
+  <script src="catalog-page.js?v=final-motion" type="module"></script>
 </head>
 <body class="shop-catalog">
   <header class="catalog-header">
@@ -17,6 +17,18 @@
     <a href="./" class="catalog-brand"><img src="logo.png" width="210" height="203" alt="SEWERAT SHOP"></a>
   </header>
   <main class="catalog-main">
+    <svg class="outfit-clip" aria-hidden="true" focusable="false">
+      <defs>
+        <clipPath id="outfit-cutout" clipPathUnits="objectBoundingBox">
+          <path transform="scale(.0009765625 .000651041667)" d="M399 121 C399 69 424 27 475 26 Q483 20 493 27 C534 31 553 65 550 123 L545 140 Q544 169 525 179 Q516 206 515 230 L527 241 C560 263 596 254 620 266 C651 276 671 313 688 342 L769 482 C788 512 806 579 826 611 Q841 611 839 627 C847 656 851 674 849 699 Q846 739 819 751 Q785 780 784 753 L791 722 Q779 742 771 727 Q766 704 771 671 L775 638 Q781 626 775 612 Q747 564 699 514 Q677 530 661 542 Q650 533 635 501 C639 554 644 615 643 659 Q641 675 637 689 C644 711 649 724 654 770 C656 814 652 863 653 907 Q657 961 647 1005 C647 1049 653 1095 658 1148 L670 1254 Q680 1305 679 1331 Q676 1348 657 1366 C661 1391 653 1405 641 1411 Q652 1435 665 1445 Q693 1449 702 1469 Q711 1497 700 1501 Q649 1511 609 1504 Q576 1500 558 1492 L514 1483 Q503 1484 506 1465 L504 1452 Q496 1454 498 1428 Q479 1421 475 1400 Q470 1383 474 1364 Q471 1345 490 1315 Q485 1260 504 1180 Q519 1125 518 1090 C503 1040 493 955 487 859 Q473 879 463 925 Q435 1022 425 1078 L417 1155 L417 1218 Q413 1244 403 1271 Q397 1291 405 1311 Q400 1330 382 1347 Q382 1362 397 1384 Q402 1396 391 1416 L378 1434 Q374 1440 364 1434 L366 1478 Q362 1487 321 1493 Q304 1494 290 1504 Q259 1515 191 1504 Q176 1501 181 1486 Q181 1463 209 1452 Q228 1442 238 1419 L256 1372 Q237 1383 222 1381 Q209 1377 215 1362 L217 1340 Q207 1332 223 1317 Q225 1308 222 1295 Q210 1274 228 1218 Q256 1141 285 1092 Q289 1083 288 1062 Q284 1042 296 1016 L305 972 Q306 911 313 884 Q301 895 279 879 Q266 875 260 843 Q253 825 260 795 Q267 772 268 740 Q276 716 276 685 L284 576 Q256 564 231 546 L289 381 C301 343 312 316 336 300 C356 285 399 275 414 254 Q429 225 425 201 L418 174 Q395 173 401 128 Z"></path>
+        </clipPath>
+        <clipPath id="poster-coverage" clipPathUnits="userSpaceOnUse">
+          <polygon id="paper-anchor"></polygon>
+          <polygon id="paper-attached"></polygon>
+        </clipPath>
+      </defs>
+    </svg>
+    <div class="catalog-deck">
     <section id="outfit" class="catalog-outfit" aria-labelledby="catalog-title">
       <div class="catalog-heading">
         <h1 id="catalog-title">Каталог</h1>
@@ -45,15 +57,21 @@
           </g>
         </svg>
       </div>
+      <canvas class="catalog-spray" aria-hidden="true" hidden></canvas>
+      <svg class="paper-rip-fibers" aria-hidden="true" focusable="false" hidden>
+        <polyline></polyline>
+        <polyline></polyline>
+      </svg>
     </section>
-    <section class="catalog-results" aria-labelledby="results-title">
-      <div class="catalog-results-header">
-        <h2 id="results-title" tabindex="-1">Все товары</h2>
-        <a href="#outfit">↑ К выбору раздела</a>
+    <button id="return-to-outfit" class="catalog-return" type="button" hidden>← К навигатору</button>
+    <section class="catalog-results" aria-labelledby="results-title" hidden inert>
+      <h2 id="results-title" class="catalog-accessible-title" tabindex="-1"></h2>
+      <div class="catalog-results-body">
+        <p class="catalog-empty" id="products-empty" hidden>В этом разделе пока нет товаров.</p>
+        <div id="products" class="catalog-grid"></div>
       </div>
-      <p class="catalog-empty" id="products-empty" hidden>В этом разделе пока нет товаров.</p>
-      <div id="products" class="catalog-grid"></div>
     </section>
+    </div>
   </main>
   <dialog id="order" class="catalog-order" aria-labelledby="order-title">
     <button id="order-close" class="catalog-close" type="button" aria-label="Закрыть форму">×</button>

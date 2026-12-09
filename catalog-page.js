@@ -1,3 +1,6 @@
+import { animatePaper, paperGeometry, pastePaperPoster, playPaperPeel, setPaperEdge } from './catalog-peel.js?v=final-motion';
+import { paintCatalogTitle } from './catalog-spray.js?v=final-motion';
+
 const items = window.severatCatalog;
 const config = window.seweratCatalogConfig;
 const pantsIds = new Set(['1847-0', '1847-1']);
@@ -17,7 +20,13 @@ const categorySizes = {
 const grid = document.querySelector('#products');
 const categories = document.querySelector('#categories');
 const outfitZones = [...document.querySelectorAll('.outfit-zone')];
+const poster = document.querySelector('#outfit');
+const deck = poster.parentElement;
+const spray = poster.querySelector('.catalog-spray');
+const results = document.querySelector('.catalog-results');
+const resultsBody = document.querySelector('.catalog-results-body');
 const resultsTitle = document.querySelector('#results-title');
+const returnToOutfit = document.querySelector('#return-to-outfit');
 const empty = document.querySelector('#products-empty');
 const dialog = document.querySelector('#order');
 const form = document.querySelector('#order-form');
@@ -37,14 +46,23 @@ let widget;
 let challengeScript;
 let submitting = false;
 let lastAttempt;
+let movingPaper = false;
+let categoryTrigger;
+let paperSeed;
+let sheet;
+let paint;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const imagePath = item => 'assets/' + item.photos[0] + '.jpg';
 
-function showCategory(category, reveal = false) {
-  const section = sections[category];
+function highlightCategory(category) {
   for (const button of [...categories.children, ...outfitZones]) {
     button.setAttribute('aria-pressed', String(button.dataset.category === category));
   }
+}
+
+function prepareCategory(category) {
+  const section = sections[category];
   const products = items.filter(section.contains).map(item => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -65,9 +83,90 @@ function showCategory(category, reveal = false) {
   resultsTitle.textContent = section.name;
   grid.replaceChildren(...products);
   empty.hidden = products.length > 0;
-  if (reveal) {
+}
+
+function preparePaper() {
+  sheet = paperGeometry(poster, paperSeed);
+  deck.style.setProperty('--paper-results-top', `${Math.ceil(sheet.cut + 12)}px`);
+  deck.style.setProperty('--paper-return-y', `${Math.max(28, Math.round(sheet.cut * .15))}px`);
+  deck.style.setProperty('--paper-title-x', `${sheet.titleX}px`);
+  paint = paintCatalogTitle(spray, sheet, resultsTitle.textContent, paperSeed);
+}
+
+new ResizeObserver(() => {
+  if (!movingPaper && !results.hidden && (sheet.width !== poster.offsetWidth || sheet.height !== poster.offsetHeight)) {
+    preparePaper();
+    paint(1, 1);
+    setPaperEdge(poster, sheet, true);
+  }
+}).observe(poster);
+
+async function openCategory(trigger) {
+  if (movingPaper || !results.hidden) return;
+  movingPaper = true;
+  categoryTrigger = trigger;
+  paperSeed = crypto.getRandomValues(new Uint32Array(1))[0];
+  const category = trigger.dataset.category;
+  highlightCategory(category);
+  const reduced = reducedMotion.matches;
+
+  try {
+    prepareCategory(category);
+    preparePaper();
+    poster.inert = true;
+    results.hidden = false;
+    resultsBody.scrollTop = 0;
+    spray.hidden = false;
+    deck.dataset.paperPhase = 'ink';
+    await animatePaper(reduced ? 95 : 385, time => paint(time, 0));
+    deck.dataset.paperPhase = 'writing';
+    const letters = resultsTitle.textContent.replaceAll(' ', '').length;
+    await animatePaper(reduced ? 110 : Math.min(780, 515 + letters * 18), time => paint(1, time));
+    deck.dataset.paperPhase = 'tearing';
+    await playPaperPeel(poster, sheet, reduced, paperSeed);
+    if (sheet.width !== poster.offsetWidth || sheet.height !== poster.offsetHeight) {
+      preparePaper();
+      paint(1, 1);
+      setPaperEdge(poster, sheet, true);
+    }
+    deck.dataset.paperPhase = 'open';
+    returnToOutfit.hidden = false;
+    results.inert = false;
     resultsTitle.focus({ preventScroll: true });
-    resultsTitle.parentElement.scrollIntoView({ block: 'start' });
+  } catch (failure) {
+    resetPaper();
+    throw failure;
+  } finally {
+    movingPaper = false;
+  }
+}
+
+function resetPaper() {
+  results.hidden = true;
+  results.inert = true;
+  returnToOutfit.hidden = true;
+  spray.hidden = true;
+  grid.replaceChildren();
+  setPaperEdge(poster, sheet, false);
+  delete deck.dataset.paperPhase;
+  highlightCategory();
+  poster.inert = false;
+  categoryTrigger.focus({ preventScroll: true });
+}
+
+async function restoreNavigator() {
+  if (movingPaper || results.hidden) return;
+  movingPaper = true;
+  results.inert = true;
+  returnToOutfit.hidden = true;
+  deck.dataset.paperPhase = 'pasting';
+  highlightCategory();
+  const reduced = reducedMotion.matches;
+  try {
+    await pastePaperPoster(poster, sheet, reduced, paperSeed);
+  } finally {
+    resetPaper();
+    movingPaper = false;
   }
 }
 
@@ -77,18 +176,19 @@ for (const [category, section] of Object.entries(sections)) {
   button.dataset.category = category;
   button.textContent = section.name;
   button.setAttribute('aria-controls', grid.id);
-  button.addEventListener('click', () => showCategory(category, true));
+  button.addEventListener('click', () => openCategory(button));
   categories.append(button);
 }
 for (const zone of outfitZones) {
-  zone.addEventListener('click', () => showCategory(zone.dataset.category, true));
+  zone.addEventListener('click', () => openCategory(zone));
   zone.addEventListener('keydown', event => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
-    showCategory(zone.dataset.category, true);
+    openCategory(zone);
   });
 }
-showCategory('all');
+highlightCategory();
+returnToOutfit.addEventListener('click', restoreNavigator);
 
 function loadTurnstile() {
   challengeScript ??= new Promise((resolve, reject) => {
