@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#eee9df">
+  <meta name="theme-color" content="#e2e4e6">
   <title>Каталог — SEWERAT SHOP</title>
   <link rel="icon" type="image/png" href="favicon.png">
-  <link rel="stylesheet" href="catalog-page.css">
+  <link rel="stylesheet" href="catalog-page.css?v=outfit">
   <script src="catalog.js" defer></script>
   <script src="catalog-config.js" defer></script>
-  <script src="catalog-page.js" type="module"></script>
+  <script src="catalog-page.js?v=outfit" type="module"></script>
 </head>
 <body class="shop-catalog">
   <header class="catalog-header">
@@ -17,9 +17,43 @@
     <a href="./" class="catalog-brand"><img src="logo.png" width="210" height="203" alt="SEWERAT SHOP"></a>
   </header>
   <main class="catalog-main">
-    <h1>Каталог</h1>
-    <nav id="categories" class="catalog-categories" aria-label="Категории товаров"></nav>
-    <div id="products" class="catalog-grid"></div>
+    <section id="outfit" class="catalog-outfit" aria-labelledby="catalog-title">
+      <div class="catalog-heading">
+        <h1 id="catalog-title">Каталог</h1>
+        <p>Нажми на вещь, чтобы открыть раздел.</p>
+      </div>
+      <nav id="categories" class="catalog-categories" aria-label="Категории товаров"></nav>
+      <div class="outfit-figure">
+        <img src="catalog-outfit.jpg" width="1024" height="1536" alt="Графитовый силуэт в красной футболке, джинсах со звёздами, высоких кедах и с серебристым браслетом" fetchpriority="high">
+        <svg class="outfit-zones" viewBox="0 0 1024 1536" role="group" aria-label="Разделы каталога на образе">
+          <g class="outfit-zone" data-category="headwear" role="button" tabindex="0" aria-label="Головные уборы" aria-controls="products">
+            <path d="M402 119 C403 70 427 30 477 29 Q483 20 491 29 C530 32 550 63 546 124 L541 125 Q539 154 530 154 C507 135 485 125 460 135 Q432 153 425 146 Q416 140 413 112 Z"></path>
+          </g>
+          <g class="outfit-zone" data-category="tops" role="button" tabindex="0" aria-label="Верхняя одежда" aria-controls="products">
+            <path d="M414 254 Q438 276 470 276 Q506 275 527 241 C560 263 596 254 620 266 C651 276 671 313 688 342 L765 480 Q719 491 699 514 Q677 530 661 542 Q650 533 635 501 C639 554 644 615 643 659 Q641 675 637 689 C644 711 649 724 654 770 Q637 757 619 755 C579 751 562 761 515 766 C466 776 391 772 353 775 Q335 779 323 790 Q308 771 320 742 L330 718 Q321 701 338 677 Q322 664 338 628 Q348 601 350 576 Q322 555 289 547 L284 576 Q256 564 234 546 L289 381 C301 343 312 316 336 300 C356 285 399 275 414 254 Z"></path>
+          </g>
+          <g class="outfit-zone" data-category="accessories" role="button" tabindex="0" aria-label="Аксессуары" aria-controls="products">
+            <circle class="outfit-touch" cx="806" cy="639" r="68"></circle>
+            <path d="M775 627 Q774 619 782 618 Q805 609 826 614 Q835 610 837 620 Q838 625 832 628 Q832 643 826 647 L828 662 Q837 666 832 673 Q823 677 822 668 L823 647 Q802 646 782 635 Q772 635 775 627 Z"></path>
+          </g>
+          <g class="outfit-zone" data-category="pants" role="button" tabindex="0" aria-label="Штаны" aria-controls="products">
+            <path d="M325 797 Q353 779 380 782 C431 784 479 779 515 773 Q564 766 590 762 Q624 758 647 767 C651 810 650 860 650 907 Q653 950 645 1005 C646 1049 653 1095 658 1148 L670 1254 Q680 1305 677 1331 Q674 1348 654 1366 C658 1391 651 1405 638 1411 Q630 1379 605 1370 Q571 1365 561 1390 Q536 1428 506 1451 Q496 1454 498 1428 Q479 1421 475 1400 Q470 1383 474 1364 Q471 1345 490 1315 Q485 1260 504 1180 Q519 1125 518 1090 C503 1040 493 955 487 859 Q473 879 463 925 Q435 1022 425 1078 L417 1155 L417 1218 Q413 1244 403 1271 Q397 1291 405 1311 Q400 1330 382 1347 Q382 1362 397 1384 Q402 1396 391 1416 L378 1434 Q374 1440 364 1434 Q337 1417 318 1392 C304 1362 280 1360 260 1371 Q236 1381 222 1380 Q211 1376 215 1362 L217 1340 Q207 1332 223 1317 Q225 1308 222 1295 Q210 1274 228 1218 Q256 1141 285 1092 Q289 1083 288 1062 Q284 1042 296 1016 L305 972 Q306 911 313 873 Q315 833 325 797 Z"></path>
+          </g>
+          <g class="outfit-zone" data-category="shoes" role="button" tabindex="0" aria-label="Обувь" aria-controls="products">
+            <path d="M257 1374 Q270 1362 286 1367 Q300 1370 313 1389 Q332 1417 360 1435 L363 1477 Q360 1483 321 1490 Q306 1491 290 1501 Q259 1512 191 1501 Q180 1499 183 1487 Q185 1461 209 1452 Q226 1444 235 1421 Z"></path>
+            <path d="M513 1446 Q536 1429 562 1395 Q576 1373 603 1370 Q624 1369 637 1397 Q645 1427 658 1441 Q665 1447 681 1450 Q696 1456 701 1483 Q705 1493 699 1497 Q656 1508 610 1502 Q585 1499 559 1489 Q535 1486 512 1480 Q506 1477 509 1465 Z"></path>
+          </g>
+        </svg>
+      </div>
+    </section>
+    <section class="catalog-results" aria-labelledby="results-title">
+      <div class="catalog-results-header">
+        <h2 id="results-title" tabindex="-1">Все товары</h2>
+        <a href="#outfit">↑ К выбору раздела</a>
+      </div>
+      <p class="catalog-empty" id="products-empty" hidden>В этом разделе пока нет товаров.</p>
+      <div id="products" class="catalog-grid"></div>
+    </section>
   </main>
   <dialog id="order" class="catalog-order" aria-labelledby="order-title">
     <button id="order-close" class="catalog-close" type="button" aria-label="Закрыть форму">×</button>

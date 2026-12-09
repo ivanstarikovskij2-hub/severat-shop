@@ -1,6 +1,14 @@
 const items = window.severatCatalog;
 const config = window.seweratCatalogConfig;
-const categoryNames = { clothing: 'Одежда', shoes: 'Обувь', accessories: 'Аксессуары' };
+const pantsIds = new Set(['1847-0', '1847-1']);
+const sections = {
+  headwear: { name: 'Головные уборы', contains: item => item.category === 'headwear' },
+  tops: { name: 'Верхняя одежда', contains: item => item.category === 'clothing' && !pantsIds.has(item.photos[0]) },
+  accessories: { name: 'Аксессуары', contains: item => item.category === 'accessories' },
+  pants: { name: 'Штаны', contains: item => item.category === 'pants' || pantsIds.has(item.photos[0]) },
+  shoes: { name: 'Обувь', contains: item => item.category === 'shoes' },
+  all: { name: 'Все товары', contains: () => true },
+};
 const categorySizes = {
   clothing: ['XS', 'S', 'M', 'L', 'XL', 'XXL'],
   shoes: Array.from({ length: 14 }, (_, index) => String(35 + index) + ' EU'),
@@ -8,6 +16,9 @@ const categorySizes = {
 };
 const grid = document.querySelector('#products');
 const categories = document.querySelector('#categories');
+const outfitZones = [...document.querySelectorAll('.outfit-zone')];
+const resultsTitle = document.querySelector('#results-title');
+const empty = document.querySelector('#products-empty');
 const dialog = document.querySelector('#order');
 const form = document.querySelector('#order-form');
 const fieldset = document.querySelector('#order-fields');
@@ -29,11 +40,12 @@ let lastAttempt;
 
 const imagePath = item => 'assets/' + item.photos[0] + '.jpg';
 
-function showCategory(category) {
-  for (const button of categories.children) {
+function showCategory(category, reveal = false) {
+  const section = sections[category];
+  for (const button of [...categories.children, ...outfitZones]) {
     button.setAttribute('aria-pressed', String(button.dataset.category === category));
   }
-  const products = items.filter(item => !category || item.category === category).map(item => {
+  const products = items.filter(section.contains).map(item => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'catalog-product';
@@ -50,18 +62,33 @@ function showCategory(category) {
     button.addEventListener('click', () => openOrder(item));
     return button;
   });
+  resultsTitle.textContent = section.name;
   grid.replaceChildren(...products);
+  empty.hidden = products.length > 0;
+  if (reveal) {
+    resultsTitle.focus({ preventScroll: true });
+    resultsTitle.parentElement.scrollIntoView({ block: 'start' });
+  }
 }
 
-for (const category of ['', ...new Set(items.map(item => item.category))]) {
+for (const [category, section] of Object.entries(sections)) {
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.category = category;
-  button.textContent = category ? categoryNames[category] || category : 'Все';
-  button.addEventListener('click', () => showCategory(category));
+  button.textContent = section.name;
+  button.setAttribute('aria-controls', grid.id);
+  button.addEventListener('click', () => showCategory(category, true));
   categories.append(button);
 }
-showCategory('');
+for (const zone of outfitZones) {
+  zone.addEventListener('click', () => showCategory(zone.dataset.category, true));
+  zone.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    showCategory(zone.dataset.category, true);
+  });
+}
+showCategory('all');
 
 function loadTurnstile() {
   challengeScript ??= new Promise((resolve, reject) => {
