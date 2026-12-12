@@ -1,5 +1,5 @@
-import { animatePaper, paperGeometry, pastePaperPoster, playPaperPeel, setPaperEdge } from './catalog-peel.js?v=final-motion';
-import { paintCatalogTitle } from './catalog-spray.js?v=final-motion';
+import { animatePaper, paperGeometry, pastePaperPoster, playPaperPeel, setPaperEdge } from './catalog-peel.js?v=tag-fold';
+import { paintCatalogTitle } from './catalog-spray.js?v=tag-fold';
 
 const items = window.severatCatalog;
 const config = window.seweratCatalogConfig;
@@ -49,6 +49,7 @@ let submitting = false;
 let lastAttempt;
 let movingPaper = false;
 let categoryTrigger;
+let navigatorScroll;
 let paperSeed;
 let sheet;
 let paint;
@@ -89,8 +90,8 @@ function prepareCategory(category) {
 
 function preparePaper() {
   sheet = paperGeometry(poster, paperSeed);
-  deck.style.setProperty('--paper-results-top', `${Math.ceil(sheet.cut + 12)}px`);
-  deck.style.setProperty('--paper-return-y', `${Math.max(28, Math.round(sheet.cut * .15))}px`);
+  deck.style.setProperty('--paper-results-top', `${Math.ceil(sheet.cut + 3)}px`);
+  deck.style.setProperty('--paper-return-y', `${Math.max(17, Math.round(sheet.cut * .11))}px`);
   deck.style.setProperty('--paper-title-x', `${sheet.titleX}px`);
   paint = paintCatalogTitle(spray, sheet, resultsTitle.textContent, paperSeed);
 }
@@ -107,6 +108,7 @@ async function openCategory(trigger) {
   if (movingPaper || !results.hidden) return;
   movingPaper = true;
   categoryTrigger = trigger;
+  navigatorScroll = scrollY;
   paperSeed = crypto.getRandomValues(new Uint32Array(1))[0];
   const category = trigger.dataset.category;
   highlightCategory(category);
@@ -120,10 +122,12 @@ async function openCategory(trigger) {
     resultsBody.scrollTop = 0;
     spray.hidden = false;
     deck.dataset.paperPhase = 'ink';
-    await animatePaper(reduced ? 95 : 385, time => paint(time, 0));
+    if (deck.getBoundingClientRect().top < 0) {
+      deck.scrollIntoView({ block: 'start', behavior: reduced ? 'instant' : 'smooth' });
+    }
+    await animatePaper(reduced ? 0 : sheet.mobile ? 295 : 540, time => paint(time, 0));
     deck.dataset.paperPhase = 'writing';
-    const letters = resultsTitle.textContent.replaceAll(' ', '').length;
-    await animatePaper(reduced ? 110 : Math.min(780, 515 + letters * 18), time => paint(1, time));
+    await animatePaper(reduced ? 0 : sheet.mobile ? 175 : 310, time => paint(1, time));
     deck.dataset.paperPhase = 'tearing';
     productShield.hidden = false;
     results.inert = false;
@@ -158,6 +162,7 @@ function resetPaper() {
   highlightCategory();
   poster.inert = false;
   categoryTrigger.focus({ preventScroll: true });
+  if (scrollY !== navigatorScroll) window.scrollTo({ top: navigatorScroll, behavior: 'instant' });
 }
 
 async function restoreNavigator() {

@@ -20,43 +20,75 @@ export function paperGeometry(poster, seed) {
   const width = poster.offsetWidth;
   const height = poster.offsetHeight;
   const heading = poster.querySelector('.catalog-heading');
-  const menu = poster.querySelector('.catalog-categories');
+  const mobile = matchMedia('(max-width: 660px)').matches;
   const titleX = heading.offsetLeft;
   const headingBottom = heading.offsetTop + heading.offsetHeight;
-  const cut = Math.min(height * .53, Math.max(height * (width < 610 ? .245 : .41), headingBottom + 34));
+  const cut = mobile ? Math.max(153, headingBottom + 28) : headingBottom;
   const depth = Math.max(130, height - cut);
-  const pitch = .58 + random() * .24;
+  const pitch = mobile ? 1.2 + random() * .28 : 1.02 + random() * .36;
   const diagonal = Math.hypot(depth, width * pitch);
-  const leftFirst = random() < .32;
-  const nx = (leftFirst ? -depth : depth) / diagonal;
+  // The loose corner always starts at bottom right. The normal points
+  // out of the attached region towards the part pulled up from the page.
+  const nx = depth / diagonal;
   const ny = width * pitch / diagonal;
-  const originX = leftFirst ? width : 0;
-  const first = (leftFirst ? nx * height : -ny * width) - 18;
-  const last = (leftFirst ? ny * width : nx * height) + 18;
+  const angle = Math.atan2(nx, -ny) * 180 / Math.PI;
+  const first = -ny * width - 18;
+  const last = nx * height + 18;
   const length = last - first;
   const samples = Math.ceil(length / 6);
   const edge = Array.from({ length: samples + 1 }, (_, index) => {
     const tangent = first + length * index / samples;
-    return { x: originX - ny * tangent, y: nx * tangent, offset: irregularity(tangent) };
+    return { x: -ny * tangent, y: nx * tangent, offset: irregularity(tangent) };
   });
-  const amplitude = Math.min(22, width * .036) * (.79 + random() * .34);
-  const menuRight = menu.offsetLeft + menu.offsetWidth;
-  const menuClearance = Math.max(0, cut - menu.offsetTop + 26);
-  const ripY = x => {
-    const aboveMenu = 1 - ease(Math.max(0, Math.min(1, (x - menuRight) / 115)));
-    const ridge = amplitude * (.43 * Math.sin(x * .018 + a) * Math.cos(x * .006 + b)
-      + .22 * Math.cos(x * .08 + c) + .36 * Math.sin(x * .031 + d));
-    return cut - menuClearance * aboveMenu + ridge + irregularity(x * 1.17) * .68;
+  // A coarse tear determines the slope. Smaller breaks split the two paper
+  // layers independently, down to individual threads on the exposed edge.
+  const noise = step => {
+    const values = Array.from({ length: Math.ceil(width / step) + 2 }, () => random() * 2 - 1);
+    return x => {
+      const t = x / step;
+      const i = Math.floor(t);
+      return values[i] + (values[i + 1] - values[i]) * (t - i);
+    };
   };
-  const outline = Array.from({ length: Math.ceil(width / 3) + 1 }, (_, index) => {
-    const x = Math.min(width, index * 3);
+  const major = noise(width / 8);
+  const mid = noise(21);
+  const fine = noise(5);
+  const chip = noise(1.5);
+  const strata = noise(28);
+  const rise = Math.min(width * .059, cut * (cut < 190 ? .17 : .23));
+  const ripY = x => {
+    const t = x / width;
+    return cut - rise * (.08 + .83 * t + .17 * Math.sin(t * 3.2 * Math.PI))
+      + rise * .21 * major(x) + mid(x) * 4 + fine(x) * 2 + chip(x) * 1.65;
+  };
+  const outline = Array.from({ length: Math.ceil(width / 1.5) + 1 }, (_, index) => {
+    const x = Math.min(width, index * 1.5);
     return [x, ripY(x)];
   });
+  const borderWidth = Number.parseFloat(getComputedStyle(poster, '::before').borderImageWidth) || Math.min(126, Math.max(48, innerWidth * .095));
+  const top = [], bottom = [], ply = [], fuzz = [];
+  for (const [x, y] of outline) {
+    if (Math.min(x, width - x) < borderWidth * .14) continue;
+    const thickness = (mobile ? .62 : 1) * (3 + 6 * Math.max(0, strata(x)) + 2.8 * random());
+    const ridge = y - thickness;
+    top.push(`${x} ${ridge.toFixed(1)}`);
+    bottom.push(`${x} ${(y + .8).toFixed(1)}`);
+    ply.push(`${x} ${(ridge + thickness * (.24 + random() * .52)).toFixed(1)}`);
+    if (random() < .43) {
+      const side = random() > .52 ? -1 : 1;
+      const base = side < 0 ? ridge : y;
+      const dx = (random() - .5) * 15;
+      const dy = (1 + random() ** 3 * 7) * side;
+      fuzz.push(`M${x} ${base.toFixed(1)}q${(dx * .24).toFixed(1)} ${(dy * .85).toFixed(1)} ${dx.toFixed(1)} ${dy.toFixed(1)}`);
+    }
+  }
+  const ridgePath = 'M' + top.join(' ') + ' L';
+  const corePath = ridgePath + bottom.reverse().join(' ') + 'Z';
+  const plyPath = ridgePath + ply.reverse().join(' ') + 'Z';
   const svgOutline = outline.map(([x, y]) => `${x} ${y.toFixed(2)}`).join(',');
   const lowerClip = `polygon(${outline.map(([x, y]) => `${x}px ${y.toFixed(2)}px`).join(',')},100% 100%,0 100%)`;
-  const borderWidth = Number.parseFloat(getComputedStyle(poster, '::before').borderImageWidth) || Math.min(126, Math.max(48, innerWidth * .095));
-  return { width, height, cut, titleX, headingBottom, menuRight, borderWidth, originX, nx, ny, edge, ripY,
-    lowerClip, svgOutline, span: Math.abs(nx) * width + ny * height };
+  return { width, height, cut, mobile, titleX, headingBottom, borderWidth, nx, ny, edge, ripY,
+    corePath, plyPath, fuzzPath: fuzz.join(''), lowerClip, outline, svgOutline, angle, span: nx * width + ny * height };
 }
 
 function strip(tear, start, end, lowerRagged = true, upperRagged = true, unit = 'px') {
@@ -80,7 +112,6 @@ function copyNavigator(poster) {
   front.removeAttribute('inert');
   front.style.removeProperty('clip-path');
   front.querySelector('.catalog-spray').remove();
-  front.querySelector('.paper-rip-fibers').remove();
   for (const element of [front, ...front.querySelectorAll('[id]')]) element.removeAttribute('id');
   return front;
 }
@@ -97,7 +128,7 @@ function createFacet(poster, overlay, clip) {
   fold.append(front, back);
   facet.append(fold);
   overlay.append(facet);
-  return { facet, front, back };
+  return { facet, front, back, fold };
 }
 
 function bendFacet(parts, tear, crease, index, count, arc, length) {
@@ -105,7 +136,7 @@ function bendFacet(parts, tear, crease, index, count, arc, length) {
   const step = length / count;
   const from = step * index;
   const to = from + step;
-  const { nx, ny, span, originX } = tear;
+  const { nx, ny, span } = tear;
   const visible = length > 2 && crease + from < span + 7 && crease + to > -7;
   facet.hidden = !visible;
   if (!visible) return;
@@ -117,8 +148,8 @@ function bendFacet(parts, tear, crease, index, count, arc, length) {
   const radius = length / arc;
   const along = radius * (Math.sin(angle1) - Math.sin(angle0)) / step;
   const up = radius * (Math.cos(angle0) - Math.cos(angle1)) / step;
-  const origin = crease + radius * Math.sin(angle0) - along * (crease + from) + (1 - along) * originX * nx;
-  const lifted = radius * (1 - Math.cos(angle0)) - up * (crease + from + originX * nx);
+  const origin = crease + radius * Math.sin(angle0) - along * (crease + from);
+  const lifted = radius * (1 - Math.cos(angle0)) - up * (crease + from);
   const across = (along - 1) * nx * ny;
   facet.style.clipPath = strip(tear, crease + from - .2, crease + to + .2, index === 0, index === count - 1);
   facet.style.transform = `matrix3d(${[
@@ -132,30 +163,42 @@ function bendFacet(parts, tear, crease, index, count, arc, length) {
   const turned = midpoint > Math.PI / 2;
   front.hidden = turned;
   back.hidden = !turned;
-  if (turned) back.style.filter = `brightness(${.99 - .36 * (1 + Math.cos(midpoint))})`;
-  else front.style.filter = `brightness(${1 + .25 * Math.sin(midpoint)})`;
+  // Sample the same lighting curve at the shared ends of adjacent strips.
+  const shade = angle => turned
+    ? `rgba(46,30,17,${.52 * (1 + Math.cos(angle))})`
+    : `rgba(255,244,218,${.16 * Math.sin(angle) ** 3})`;
+  parts.fold.style.setProperty('--crease-light', `linear-gradient(${tear.angle}deg,
+    ${shade(angle0)} ${100 * (crease + from) / span}%,
+    ${shade(angle1)} ${100 * (crease + to) / span}%)`);
 }
 
 export function setPaperEdge(poster, tear, detached) {
   const anchor = document.querySelector('#paper-anchor');
   const attached = document.querySelector('#paper-attached');
-  const fibers = poster.querySelector('.paper-rip-fibers');
+  const fibers = poster.parentElement.querySelector('.paper-rip-fibers');
   if (detached) {
     anchor.setAttribute('points', `0 0,${tear.width} 0,${tear.svgOutline.split(',').reverse().join(',')}`);
     attached.removeAttribute('points');
     fibers.setAttribute('viewBox', `0 0 ${tear.width} ${tear.height}`);
-    for (const line of fibers.children) line.setAttribute('points', tear.svgOutline);
-    fibers.hidden = false;
+    fibers.querySelector('.rip-core').setAttribute('d', tear.corePath);
+    fibers.querySelector('.rip-ply').setAttribute('d', tear.plyPath);
+    fibers.querySelector('.rip-fuzz').setAttribute('d', tear.fuzzPath);
+    fibers.removeAttribute('hidden');
     fibers.style.removeProperty('clip-path');
+    fibers.style.removeProperty('mask-image');
     poster.style.clipPath = 'url(#poster-coverage)';
   } else {
     poster.style.removeProperty('clip-path');
-    fibers.hidden = true;
+    fibers.setAttribute('hidden', '');
   }
   return { attached, fibers };
 }
 
 export function animatePaper(duration, draw) {
+  if (!duration) {
+    draw(1);
+    return Promise.resolve();
+  }
   const started = performance.now();
   draw(0);
   return new Promise((resolve, reject) => {
@@ -197,10 +240,74 @@ function pacedTear(random) {
   };
 }
 
+// The last layer of backing lifts from the torn seam. Its hinge follows the
+// same paper profile as the header, while the free corner swings outwards.
+function cornerFold(deck, tear, fibers, random) {
+  const { width, cut, ripY, borderWidth } = tear;
+  const left = Math.round(width * (.41 + random() * .06));
+  const right = Math.round(width - borderWidth * .14);
+  const span = right - left;
+  const rise = Math.min(span * .21, cut * .34);
+  const top = ripY(right) - rise * .78;
+  const bottom = ripY(left);
+  const height = Math.round(bottom - top + rise * .79);
+  const flap = document.createElement('div');
+  flap.className = 'paper-corner';
+  flap.setAttribute('aria-hidden', 'true');
+  const sheet = document.createElement('div');
+  const tip = .59 + random() * .06;
+  const points = ['0 ' + (bottom - top) + 'px', '100% 0', '94% 19%', '79% 57%', `${tip * 100}% 100%`];
+  for (let x = Math.floor(span * tip) - 2; x > 0; x -= 2) {
+    const t = x / (span * tip);
+    const y = ripY(left + x) - top + t ** 3 * (height + top - ripY(Math.floor(left + span * tip)));
+    points.push(`${x}px ${(y + random() * 4).toFixed(1)}px`);
+  }
+  sheet.style.clipPath = `polygon(${points.join(',')})`;
+  flap.style.cssText = `left:${left}px;top:${top}px;width:${span}px;height:${height}px;transform-origin:100% ${rise * .78}px`;
+  flap.append(sheet);
+  deck.append(flap);
+  const anchor = document.querySelector('#paper-anchor');
+  const fixed = tear.outline.filter(([x]) => x < left).reverse().map(([x,y]) => `${x} ${y.toFixed(1)}`).join(',');
+  const moving = tear.outline.filter(([x]) => x >= left).reverse();
+  return {
+    flap,
+    draw(crease, progress) {
+      const start = tear.nx * right + tear.ny * ripY(right);
+      const distance = Math.max(0, start - crease);
+      const lifted = ease(Math.min(1, distance / (tear.nx * span + rise)));
+      const release = ease(Math.max(0, Math.min(1, (progress - .79) / .20)));
+      const amount = lifted * (1 - release);
+      flap.hidden = amount < .015;
+      if (flap.hidden) {
+        if (release > 0) {
+          anchor.setAttribute('points', `0 0,${width} 0,${tear.svgOutline.split(',').reverse().join(',')}`);
+          fibers.style.removeProperty('mask-image');
+        }
+        return;
+      }
+      // Shorten the black face as the underside turns up. Its outer edge
+      // and the light fibers must disappear behind the very same fold.
+      const pivot = right - span * amount;
+      const hinge = moving.map(([x, y]) => {
+        if (x < pivot) return `${x} ${y.toFixed(1)}`;
+        const folded = ripY(right) - (right - x) * (top - bottom) / span - rise * .78 * amount;
+        return `${x} ${Math.min(y, folded + 3).toFixed(1)}`;
+      });
+      anchor.setAttribute('points', `0 0,${width} 0,${hinge.join(',')},${fixed}`);
+      fibers.style.maskImage = `linear-gradient(90deg, black ${pivot}px, transparent ${pivot + 20}px)`;
+      flap.style.transform = `scale(${amount})`;
+    },
+  };
+}
+
 export async function playPaperPeel(poster, tear, simplified, seed) {
+  if (simplified) {
+    setPaperEdge(poster, tear, true);
+    return;
+  }
   const random = paperRandom(seed ^ 0x9f262a);
-  const curl = Math.min(218, tear.span * .40) * (.79 + random() * .31);
-  const arcBase = 2.64 + random() * .39;
+  const curl = Math.min(tear.mobile ? 145 : 262, tear.span * .33) * (.88 + random() * .19);
+  const arcBase = 3.04 + random() * .18;
   const creaseShift = random() * Math.PI * 2;
   const pace = pacedTear(random);
   const overlay = document.createElement('div');
@@ -211,35 +318,35 @@ export async function playPaperPeel(poster, tear, simplified, seed) {
   const shadow = document.createElement('div');
   shadow.className = 'paper-shadow';
   shadow.style.clipPath = tear.lowerClip;
-  const count = simplified ? 0 : (navigator.hardwareConcurrency < 5 ? 4 : 7);
+  const count = tear.mobile || navigator.hardwareConcurrency < 5 ? 6 : 8;
   const facets = Array.from({ length: count }, () => createFacet(poster, overlay, tear.lowerClip));
   poster.parentElement.append(shadow, overlay);
   const { attached, fibers } = setPaperEdge(poster, tear, true);
+  const corner = cornerFold(poster.parentElement, tear, fibers, random);
 
-  const angle = Math.atan2(tear.nx, -tear.ny) * 180 / Math.PI;
-  const end = simplified ? 15 : curl + 18;
+  const end = curl + 18;
   function draw(progress, time) {
     const crease = tear.span + 10 - (tear.span + 10 - tear.ny * (tear.cut - 23) + end) * progress;
     attached.setAttribute('points', strip(tear, -24, crease, false, true, ''));
     fibers.style.clipPath = strip(tear, crease - 2, tear.span + 25);
-    shadow.hidden = crease <= -5 || crease >= tear.span + 4;
-    if (!shadow.hidden) {
-      const position = crease / tear.span * 100;
-      const reach = (4750 + 2400 * Math.sin(Math.PI * progress)) / tear.span;
-      shadow.style.background = `linear-gradient(${angle}deg, transparent ${position - 2}%, #170f18af ${position + .5}%, #27212b45 ${position + reach * .48}%, transparent ${position + reach}%)`;
-    }
     const length = Math.max(0, Math.min(curl, tear.span - crease + 4));
     const tension = .43 * Math.sin(Math.PI * Math.min(1, time / .24));
-    const ripples = .21 * Math.sin(progress * Math.PI * 9 + creaseShift);
-    const arc = .12 + tension + (arcBase + ripples) * ease(length / curl);
+    const ripples = .12 * Math.sin(progress * Math.PI * 9 + creaseShift);
+    const arc = .12 + tension + (arcBase + ripples) * ease(Math.min(1, length / (curl * .73)));
+    const bulge = length / arc * Math.sin(Math.min(arc, Math.PI / 2));
+    const position = (crease + bulge) / tear.span * 100;
+    const reach = (24 + length * .35) / tear.span * 100;
+    shadow.style.background = `linear-gradient(${tear.angle}deg, transparent ${position - 8}%, #130d0bca ${position}%, #21161361 ${position + reach * .47}%, transparent ${position + reach}%)`;
     facets.forEach((facet, index) => bendFacet(facet, tear, crease, index, count, arc, length));
+    corner.draw(crease, progress);
   }
 
   try {
-    await animatePaper(simplified ? 130 : 670 + random() * 135, time => draw(simplified ? ease(time) : pace(time), time));
+    await animatePaper(tear.mobile ? 420 : 755 + random() * 80, time => draw(pace(time), time));
   } finally {
     setPaperEdge(poster, tear, true);
     overlay.remove();
+    corner.flap.remove();
     shadow.remove();
   }
 }
@@ -281,6 +388,7 @@ function slapSurface(poster, sheet, random) {
 }
 
 export async function pastePaperPoster(poster, sheet, simplified, seed) {
+  if (simplified) return;
   const random = paperRandom(seed ^ 0x167ca9);
   const overlay = document.createElement('div');
   overlay.className = 'paper-peel paper-paste';
@@ -295,12 +403,12 @@ export async function pastePaperPoster(poster, sheet, simplified, seed) {
   const side = random() < .5 ? -1 : 1;
   const vertical = random() < .62 ? -1 : 1;
   const force = .74 + random() * .42;
-  const gentle = simplified || navigator.hardwareConcurrency < 5;
+  const gentle = navigator.hardwareConcurrency < 5;
   const dx = (gentle ? .048 : .073) * side * sheet.width;
   const dy = (gentle ? .043 : .068) * vertical * sheet.height;
   const contact = .51;
   try {
-    await animatePaper(simplified ? 145 : 345 + random() * 42, time => {
+    await animatePaper(sheet.mobile ? 250 : 345 + random() * 42, time => {
       if (time < contact) {
         const distance = 1 - (time / contact) ** 2.45;
         const depth = (gentle ? 48 : 155) * distance;

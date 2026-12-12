@@ -4,7 +4,7 @@ const alphabet = {
   Б: [28, [[26, 2, 4, 1, 3, 39], [4, 19, 16, 17, 24, 20, 28, 27, 26, 34, 20, 39, 3, 39]]],
   В: [29, [[3, 1, 3, 40], [3, 2, 18, 1, 25, 4, 27, 10, 23, 16, 16, 20, 3, 20, 18, 19, 26, 23, 29, 30, 26, 37, 19, 40, 3, 40]]],
   Г: [25, [[4, 40, 3, 2, 25, 0]]],
-  Д: [34, [[4, 38, 10, 27, 13, 3, 26, 2, 28, 39], [1, 46, 1, 39, 34, 38, 34, 45]]],
+  Д: [34, [[4, 38, 10, 26, 17, 1, 20, 1, 29, 38], [1, 46, 1, 39, 34, 38, 34, 45]]],
   Е: [25, [[24, 1, 3, 2, 2, 40, 25, 39], [4, 20, 21, 19]]],
   Ж: [40, [[20, 0, 20, 40], [1, 2, 17, 19, 1, 40], [38, 1, 23, 18, 40, 39]]],
   И: [31, [[2, 2, 2, 40, 29, 1, 30, 39]]],
@@ -23,128 +23,82 @@ const alphabet = {
   Я: [31, [[28, 40, 28, 2, 15, 1, 6, 4, 2, 11, 5, 18, 13, 21, 26, 20], [15, 22, 1, 40]]],
 };
 
-const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-
-function letterStrokes(paths, random) {
-  let length = 0;
-  const strokes = paths.map(path => {
-    const points = [{ x: path[0], y: path[1], distance: length }];
-    for (let index = 2; index < path.length; index += 2) {
-      const x = path[index - 2];
-      const y = path[index - 1];
-      const dx = path[index] - x;
-      const dy = path[index + 1] - y;
-      const span = Math.hypot(dx, dy);
-      const steps = Math.ceil(span / 4);
-      for (let step = 1; step <= steps; step += 1) {
-        const fraction = step / steps;
-        const wobble = (random() - .5) * 1.05;
-        points.push({ x: x + dx * fraction - wobble * dy / span,
-          y: y + dy * fraction + wobble * dx / span, distance: length + span * fraction });
-      }
-      length += span;
-    }
-    length += 8;
-    return points;
-  });
-  return { strokes, length };
-}
-
-function flecks(strokes, random) {
-  return strokes.flatMap(points => points.slice(1).flatMap(point => Array.from({ length: 3 }, () => ({
-    x: point.x + (random() - .5) * 14.5,
-    y: point.y + (random() - .5) * 14.5,
-    distance: point.distance,
-    size: .15 + random() * .38,
-  }))));
-}
-
-function writeGlyph(context, glyph, progress, scale, baseline) {
-  const distance = progress * glyph.length;
-  context.save();
-  context.translate(glyph.x, baseline + glyph.drop * scale);
-  context.rotate(glyph.tilt);
-  context.scale(scale, scale * glyph.stretch);
-  context.transform(1, 0, -.087, 1, 0, 0);
-  context.lineWidth = glyph.width;
-  context.beginPath();
-  for (const stroke of glyph.strokes) {
-    const first = stroke[0];
-    if (distance <= first.distance) break;
-    context.moveTo(first.x, first.y);
-    for (let index = 1; index < stroke.length; index += 1) {
-      const point = stroke[index];
-      if (point.distance > distance) {
-        const previous = stroke[index - 1];
-        const fraction = (distance - previous.distance) / (point.distance - previous.distance);
-        context.lineTo(previous.x + (point.x - previous.x) * fraction, previous.y + (point.y - previous.y) * fraction);
-        break;
-      }
-      context.lineTo(point.x, point.y);
-    }
-  }
-  context.stroke();
-  context.beginPath();
-  for (const point of glyph.flecks) {
-    if (point.distance > distance) continue;
-    context.rect(point.x, point.y, point.size, point.size);
-  }
-  context.fill();
-  context.restore();
-}
-
+// The baseline rises fastest at the beginning of a pass. Keep the letters
+// narrow and close together, as if painted with a single round nozzle.
 export function writeCatalogLabel(context, sheet, title, random) {
-  const { width, cut, titleX } = sheet;
+  const { width, cut, titleX, mobile } = sheet;
   const letters = [...title];
-  const advances = letters.map(letter => letter === ' ' ? 17 : (alphabet[letter]?.[0] ?? 28) + 11);
+  const advances = letters.map(letter => letter === ' ' ? 16 : (alphabet[letter]?.[0] ?? 28) + 5.6);
   const total = advances.reduce((sum, value) => sum + value, 0);
-  const scale = Math.min(1.82, Math.max(.96, width * .00143), (width - titleX * 2 - 12) / total);
-  const baseline = cut * .52 - 18 * scale;
+  const heightScale = Math.min(mobile ? 1.09 : 2.45, (cut - 54) / 90, width / 415);
+  const scale = Math.min(heightScale * .89, (width * (mobile ? .94 : .75) - titleX - 10) / total);
+  const stretch = Math.min(heightScale, scale * 1.28);
+  const rise = Math.min(total * scale * .11, cut * (mobile ? .17 : .225));
+  const centerY = cut * .46 + (mobile ? 14 : 10);
   let x = titleX + 8;
-  const glyphs = [];
-  for (let index = 0; index < letters.length; index += 1) {
-    const letter = letters[index];
+  context.lineJoin = 'round';
+  context.lineCap = 'round';
+  context.strokeStyle = '#fff';
+  const drips = [];
+  for (const [index, letter] of letters.entries()) {
     const template = alphabet[letter];
     if (template) {
-      const { strokes, length } = letterStrokes(template[1], random);
-      glyphs.push({ x, strokes, length, flecks: flecks(strokes, random),
-        drop: (random() - .5) * 2.8, tilt: (random() - .5) * .077,
-        stretch: .98 + random() * .057, width: 8.3 + random() * 1.25 });
+      const t = (x - titleX) / (total * scale);
+      const y = centerY + rise * (.56 - t * (1.42 - .42 * t)) + (random() - .5) * 3 * stretch;
+      const lean = -.075 + (random() - .5) * .145;
+      context.save();
+      context.translate(x, y - 20 * stretch);
+      context.scale(scale, stretch * (.96 + random() * .08));
+      context.transform(1, -.14 + (random() - .5) * .105, lean, 1, 0, 0);
+      context.lineWidth = 7 + random() * 1.3;
+      for (const path of template[1]) {
+        context.beginPath();
+        context.moveTo(path[0], path[1]);
+        for (let i = 2; i < path.length; i += 2) {
+          const dx = path[i] - path[i - 2];
+          const dy = path[i + 1] - path[i - 1];
+          const steps = Math.ceil(Math.hypot(dx, dy) / 3);
+          for (let step = 1; step <= steps; step++) {
+            const px = path[i - 2] + dx * step / steps;
+            const py = path[i - 1] + dy * step / steps;
+            const kick = letter === 'Е' || letter === 'В' || letter === 'Н' ? .19 * (px - 14) : 0;
+            context.lineTo(px + random() - .5, py - kick + random() - .5);
+          }
+        }
+        context.stroke();
+      }
+      // Start each run of paint at a real low point on the stroke.
+      if (index === 0 || letter === 'Д' || random() < .38) {
+        const feet = [];
+        for (const path of template[1]) {
+          for (let i = 0; i < path.length; i += 2) {
+            if (path[i + 1] >= 37) feet.push(context.getTransform().transformPoint({ x: path[i], y: path[i + 1] }));
+          }
+        }
+        if (feet.length) drips.push(feet[Math.floor(random() * feet.length)]);
+      }
+      context.restore();
     }
     x += advances[index] * scale;
   }
 
-  const underline = Math.min(cut - 18, baseline + 49 * scale + 7);
-  const lineWidth = clamp(width * .071, 43, 82) * (.88 + random() * .27);
-  const swash = Array.from({ length: 22 }, (_, index) => {
-    const fraction = index / 21;
-    return { x: titleX + fraction * lineWidth, y: underline - 2.8 * fraction + (random() - .5) * 1.4 };
-  });
-  const letterEnd = .87;
-  let done = false;
-  return progress => {
-    if (done && progress === 1) return;
-    done = progress === 1;
-    context.clearRect(0, 0, context.canvas.width, context.canvas.height);
-    context.strokeStyle = '#f6f3ebee';
-    context.fillStyle = '#efece36b';
-    context.lineCap = 'square';
-    context.lineJoin = 'bevel';
-    const position = progress / letterEnd * glyphs.length;
-    glyphs.forEach((glyph, index) => {
-      const written = clamp((position - index) * 1.045, 0, 1);
-      if (written > 0) writeGlyph(context, glyph, written, scale, baseline);
-    });
-    if (progress <= letterEnd) return;
-
-    context.strokeStyle = '#f3443e';
-    context.lineWidth = width < 610 ? 2.6 : 4.5;
+  for (const point of drips) {
+    const length = Math.min(sheet.ripY(Math.round(point.x)) - point.y - 14,
+      stretch * (10 + random() ** 2 * 24));
+    if (length < 5) continue;
+    const thickness = Math.max(.54, stretch * .42);
+    context.fillStyle = '#ffffffc9';
     context.beginPath();
-    const points = Math.floor((progress - letterEnd) * swash.length / (1 - letterEnd));
-    swash.slice(0, points).forEach(({ x, y }, index) => {
-      if (index === 0) context.moveTo(x, y);
-      else context.lineTo(x, y);
-    });
-    context.stroke();
-  };
+    context.moveTo(point.x - 1.6 * scale, point.y);
+    context.lineTo(point.x - thickness * .5, point.y + length * .35);
+    context.lineTo(point.x - thickness * .4, point.y + length);
+    context.lineTo(point.x + thickness * .46, point.y + length);
+    context.lineTo(point.x + thickness * .64, point.y + length * .3);
+    context.lineTo(point.x + 1.8 * scale, point.y);
+    context.fill();
+    context.beginPath();
+    context.ellipse(point.x, point.y + length, thickness, thickness * 1.6, 0, 0, 2 * Math.PI);
+    context.fill();
+  }
+  return { end: x, scale };
 }

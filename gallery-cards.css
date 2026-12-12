@@ -1,0 +1,51 @@
+/* Only the paper and tape extend past the projected photo. The button,
+   image and caption keep their original grid tracks and hit areas. */
+#home .track .card {
+  overflow: visible;
+  background: transparent;
+}
+
+#home .track .card::before,
+#home .track .card::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+#home .track .card::before {
+  z-index: -1;
+  inset: calc(var(--photo-width) * -.056);
+  border: 1px solid transparent;
+  border-image: url("catalog-paper.png") 280 fill / calc(var(--photo-width) * .19) stretch;
+  box-shadow: 1px 3px 4px -3px #24181080;
+}
+
+#home .track .card::after {
+  top: 0;
+  left: -5%;
+  width: 27%;
+  height: calc(var(--photo-width) * .082);
+  transform: rotate(-35deg);
+  background: #b7ad9e url("crumpled-paper.jpg") center / 240px;
+  background-blend-mode: overlay;
+  opacity: .7;
+  box-shadow: inset 0 1px #fff8, inset 0 -1px #5343384d;
+  clip-path: polygon(0 0,100% 0,98% 17%,100% 38%,98% 53%,100% 71%,98% 86%,100% 100%,0 100%,2% 83%,0 61%,2% 46%,0 30%,2% 14%);
+}
+
+#home .track .card:nth-child(even)::before { transform: scaleX(-1); }
+#home .track .card:nth-child(even)::after {
+  left: auto;
+  right: -5%;
+  transform: rotate(38deg);
+  background-position: left;
+}
+
+#home .track .card:nth-child(3n)::after { width: 24%; background-position: right; }
+:where(#home) .track .card-photo { border-color: #dfd9cf; }
+#home .track .card-caption {
+  color: #f0eeea;
+  font-weight: 700;
+  letter-spacing: .01em;
+  text-align: center;
+}

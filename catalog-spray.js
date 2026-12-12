@@ -1,5 +1,5 @@
-import { paperRandom } from './catalog-peel.js?v=final-motion';
-import { writeCatalogLabel } from './catalog-lettering.js?v=final-motion';
+import { paperRandom } from './catalog-peel.js?v=tag-fold';
+import { writeCatalogLabel } from './catalog-lettering.js?v=tag-fold';
 
 const material = new Image();
 material.src = 'catalog-paper.png';
@@ -35,51 +35,89 @@ function paperPixels(width, height, sheetHeight, edge) {
 // Store when each droplet lands. Thousands of individual deposits build up the
 // sprayed edges without repainting a stack of filters on every frame.
 function makeBlack(sheet, height, paper, random) {
-  const { width, titleX, headingBottom, menuRight, ripY } = sheet;
+  const { width, titleX, headingBottom, ripY, mobile } = sheet;
   const ink = new ImageData(width, height);
   const arrival = new Uint8Array(width * height);
-  const left = Math.max(19, titleX - 20);
-  const right = width - Math.max(22, titleX * .75);
-  const narrow = width < 610;
-  const top = narrow ? 24 : 34;
+  const left = Math.max(0, titleX - 25);
+  const right = width - titleX * .48;
   const [a, b, c] = Array.from({ length: 3 }, () => random() * Math.PI * 2);
-  const fromRight = random() > .58;
-  const softness = .8 + random() * .45;
-  const topEdges = Array.from({ length: width }, (_, x) => top + Math.sin(x * .044 + a) * 5 + Math.cos(x * .018 + b) * 7);
-  const bottomEdges = Array.from({ length: width }, (_, x) => Math.max(ripY(x) + 7,
-    x <= menuRight + 20 ? headingBottom + 9 : 0));
-  for (let y = top - 12; y < height; y += 1) {
-    const tapeMargin = narrow ? Math.max(0, 47 - y) * .3 : Math.max(0, 83 - y) * .68;
-    const leftEdge = left + tapeMargin + Math.sin(y * .125 + a) * 4;
+  const softness = .8 + random() * .35;
+  const top = Array.from({ length: width }, (_, x) => (mobile ? 14 : 16)
+    + Math.sin(x * .044 + a) * 3 + Math.cos(x * .018 + b) * 4);
+  const bottom = Array.from({ length: width }, (_, x) => Math.max(ripY(x) + 10, headingBottom + 9));
+  for (let y = 0; y < height; y++) {
+    const tapeMargin = Math.max(0, sheet.borderWidth * .83 - y) * .85;
+    const leftEdge = left + tapeMargin + Math.sin(y * .125 + a) * 3;
     const rightEdge = right + Math.sin(y * .09 + b) * 7;
-    const sweep = Math.sin(y * .031 + b) * .046 + Math.cos(y * .08 + c) * .017;
-    for (let x = Math.max(0, Math.floor(leftEdge - 14)); x < Math.min(width, rightEdge + 14); x += 1) {
-      const distance = Math.min(x - leftEdge, rightEdge - x, y - topEdges[x], bottomEdges[x] - y);
+    const sweep = Math.sin(y * .031 + b) * .025 + Math.cos(y * .08 + c) * .013;
+    for (let x = Math.max(0, Math.floor(leftEdge - 14)); x < Math.min(width, rightEdge + 14); x++) {
+      const distance = Math.min(x - leftEdge, rightEdge - x, y - top[x], bottom[x] - y);
       if (distance < -11) continue;
       const index = y * width + x;
       const pixel = index * 4;
       const grain = random();
       const opacity = distance > 7 ? 1 : clamp((distance + 10) / 18 + (grain - .52) * .65 * softness, 0, 1);
       if (grain > opacity * 1.65 && distance < 3) continue;
-      const tone = 4 + paper[pixel] * .53 + (grain - .5) * 4;
+      // Preserve the actual folds of the nine-slice poster under the pigment.
+      const tone = 1 + paper[pixel] * .87 + (grain - .5) * 6;
       ink.data[pixel] = tone;
       ink.data[pixel + 1] = tone;
       ink.data[pixel + 2] = tone + 1;
       ink.data[pixel + 3] = opacity * paper[pixel + 3];
-      const progress = (fromRight ? right - x : x - left) / (right - left);
-      const pass = .075 + .81 * progress + sweep + (grain - .5) * .17 * softness;
-      arrival[index] = clamp(Math.round(pass * 254), 1, 254);
+      const position = (x - left) / (right - left);
+      const progress = mobile ? position : position + .145 * Math.sin(Math.PI * position);
+      const pass = .045 + .83 * progress + sweep + (grain - .5) * .145 * softness;
+      arrival[index] = clamp(Math.round(pass * 254), 1, 237);
     }
   }
   const mist = [];
-  for (let index = 0; index < 1150; index += 1) {
+  for (let index = 0; index < width * 2; index++) {
     const x = Math.floor(left + random() * (right - left));
-    const y = Math.floor(top + random() * (height - top));
+    const y = Math.floor(random() * height);
     const deposit = arrival[y * width + x];
     if (deposit) mist.push({ x, y, deposit: deposit / 255, size: .35 + random() * 1.1,
-      drift: (random() - .5) * 9, strength: .10 + random() * .23 });
+      drift: (random() - .5) * 9, strength: .11 + random() * .27 });
   }
   return { ink, arrival, mist };
+}
+
+function makeWhite(sheet, height, paper, title, random) {
+  const { width, titleX } = sheet;
+  const stencil = layer(width, height);
+  const { end, scale } = writeCatalogLabel(stencil, sheet, title, random);
+  const haze = layer(width, height);
+  haze.filter = `blur(${Math.max(.5, scale)}px)`;
+  haze.drawImage(stencil.canvas, 0, 0);
+  const soft = haze.getImageData(0, 0, width, height).data;
+  haze.clearRect(0, 0, width, height);
+  haze.filter = `blur(${scale * 5.7}px)`;
+  haze.drawImage(stencil.canvas, 0, 0);
+  const fringe = haze.getImageData(0, 0, width, height).data;
+  const ink = stencil.getImageData(0, 0, width, height);
+  const arrival = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) {
+    const wave = .035 * Math.sin(y * .088);
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      const pixel = i * 4;
+      const body = ink.data[pixel + 3] * .28 + soft[pixel + 3] * .72;
+      const fog = fringe[pixel + 3];
+      if (!body && !fog) continue;
+      const grain = random();
+      const worn = Math.min(.32, Math.abs(paper[pixel] - 16) * .007);
+      const splash = 1 + 1.38 * Math.exp(-(((x - titleX) / (scale * 28)) ** 2));
+      const mist = fog * (.19 + grain ** 3 * .66) * splash;
+      const speck = random() * 255 < fog * .28 * splash ? 28 + random() * 78 : 0;
+      ink.data[pixel] = 249;
+      ink.data[pixel + 1] = 246;
+      ink.data[pixel + 2] = 242;
+      ink.data[pixel + 3] = body * (.92 - worn - grain ** 3 * .17)
+        + (mist + speck) * (1 - body / 255);
+      const pass = .04 + .79 * (x - titleX) / (end - titleX) + wave + (random() - .5) * .18;
+      arrival[i] = clamp(Math.round(pass * 255), 1, 237);
+    }
+  }
+  return { ink, arrival };
 }
 
 function reveal(context, layerData, progress) {
@@ -87,7 +125,7 @@ function reveal(context, layerData, progress) {
   const { ink, arrival, display } = layerData;
   for (let index = 0; index < arrival.length; index += 1) {
     const alpha = index * 4 + 3;
-    display.data[alpha] = arrival[index] > 0 && arrival[index] <= limit ? ink.data[alpha] : 0;
+    display.data[alpha] = ink.data[alpha] * clamp((limit - arrival[index]) / 18, 0, 1);
   }
   context.putImageData(display, 0, 0);
 }
@@ -112,16 +150,19 @@ export function paintCatalogTitle(canvas, sheet, title, seed) {
   canvas.height = height;
   const context = canvas.getContext('2d');
   const stencil = layer(width, height);
-  const black = makeBlack(sheet, height, paperPixels(width, height, sheetHeight, borderWidth), paperRandom(seed ^ 0x7f6e45));
-  const writeLabel = writeCatalogLabel(stencil, sheet, title.toLocaleUpperCase('ru'), paperRandom(seed ^ 0x2d0b93));
-  black.display = new ImageData(new Uint8ClampedArray(black.ink.data), width, height);
+  const paper = paperPixels(width, height, sheetHeight, borderWidth);
+  const black = makeBlack(sheet, height, paper, paperRandom(seed ^ 0x7f6e45));
+  const white = makeWhite(sheet, height, paper, title.toLocaleUpperCase('ru'), paperRandom(seed ^ 0x2d0b93));
+  for (const pass of [black, white]) {
+    pass.display = new ImageData(new Uint8ClampedArray(pass.ink.data), width, height);
+  }
   let blackProgress = -1;
   let textProgress = -1;
   const backing = layer(width, height);
 
   return (blackTime, textTime) => {
     if (blackTime !== blackProgress) reveal(backing, black, blackTime);
-    if (textTime !== textProgress) writeLabel(textTime);
+    if (textTime !== textProgress) reveal(stencil, white, textTime);
     blackProgress = blackTime;
     textProgress = textTime;
     context.clearRect(0, 0, width, height);

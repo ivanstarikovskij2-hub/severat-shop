@@ -11,10 +11,10 @@
     }
   </script>
   <link rel="icon" type="image/png" href="favicon.png">
-  <link rel="stylesheet" href="catalog-page.css?v=click-through">
+  <link rel="stylesheet" href="catalog-page.css?v=paper-photos">
   <script src="catalog.js" defer></script>
   <script src="catalog-config.js" defer></script>
-  <script src="catalog-page.js?v=click-through" type="module"></script>
+  <script src="catalog-page.js?v=tag-fold" type="module"></script>
 </head>
 <body class="shop-catalog">
   <header class="catalog-header">
@@ -63,11 +63,12 @@
         </svg>
       </div>
       <canvas class="catalog-spray" aria-hidden="true" hidden></canvas>
-      <svg class="paper-rip-fibers" aria-hidden="true" focusable="false" hidden>
-        <polyline></polyline>
-        <polyline></polyline>
-      </svg>
     </section>
+    <svg class="paper-rip-fibers" aria-hidden="true" focusable="false" hidden>
+      <path class="rip-core"></path>
+      <path class="rip-ply"></path>
+      <path class="rip-fuzz"></path>
+    </svg>
     <div class="catalog-product-shield" aria-hidden="true" hidden></div>
     <button id="return-to-outfit" class="catalog-return" type="button" hidden>← К навигатору</button>
     <section class="catalog-results" aria-labelledby="results-title" hidden inert>
