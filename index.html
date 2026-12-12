@@ -7,13 +7,13 @@
   <meta name="theme-color" content="#eee9df">
   <title>SEVERAT SHOP — 3D-витрина</title>
   <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
-  <link rel="stylesheet" href="style.css?v=frame-cache">
+  <link rel="stylesheet" href="style.css?v=fixed-scale">
   <link rel="stylesheet" href="catalog-entry.css">
   <link rel="stylesheet" href="gallery-backdrop.css">
   <link rel="stylesheet" href="gallery-cards.css">
   <link rel="stylesheet" href="home-asphalt.css?v=seamless">
   <script src="catalog.js" defer></script>
-  <script src="shop.js?v=frame-cache" defer></script>
+  <script src="shop.js?v=fixed-scale" defer></script>
   <script src="gallery-backdrop.js?v=frame-cache" type="module"></script>
 </head>
 <body id="home">
@@ -33,11 +33,6 @@
       <div class="stage" id="stage" tabindex="0" role="region" aria-label="3D-стена с фотографиями. Перетаскивайте мышью или пальцем либо используйте клавиши со стрелками">
         <canvas class="gallery-backdrop" data-gallery-backdrop data-strength="0.65" aria-hidden="true" hidden></canvas>
         <div class="track" id="track"></div>
-        <div class="camera-controls" id="camera-controls" role="group" aria-label="Масштаб 3D-галереи">
-          <button type="button" data-zoom="1" aria-label="Приблизить">+</button>
-          <button type="button" data-zoom="-1" aria-label="Отдалить">−</button>
-          <button type="button" data-zoom="0" aria-label="Сбросить вид">Сброс</button>
-        </div>
         <span class="wall-cursor" id="wall-cursor" aria-hidden="true"><span></span></span>
       </div>
     </div>

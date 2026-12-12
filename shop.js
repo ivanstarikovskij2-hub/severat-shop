@@ -2,7 +2,6 @@ const categories = { clothing: 'Одежда', shoes: 'Обувь', accessories:
 const stage = document.querySelector('#stage');
 const track = document.querySelector('#track');
 const wallCursor = document.querySelector('#wall-cursor');
-const cameraControls = document.querySelector('#camera-controls');
 const dialog = document.querySelector('#details');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const turns = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -14,16 +13,14 @@ const captionHeight = photoWidth * 70 / 1024;
 const rowHeight = inset + photoHeight + captionGap + captionHeight + inset * .85;
 const rowStride = 6;
 const lensStrength = .16;
-const home = { x: .5, y: .2, zoom: 1 };
 const photos = [];
 const activeTiles = new Map();
 const spareTiles = [];
-const offset = { ...home };
+const offset = { x: .5, y: .2 };
 const target = { ...offset };
 let halfWidth = 0;
 let halfHeight = 0;
 let baseScale = 1.85;
-let restingZoom = 1;
 let layoutUnit = 0;
 let animation = 0;
 let lastFrame = 0;
@@ -120,7 +117,7 @@ function panelTransform(topLeft, topRight, bottomRight, bottomLeft, element) {
 
 function render() {
   if (!layoutUnit || !photos.length) return;
-  const scale = baseScale * offset.zoom;
+  const scale = baseScale;
   const aspect = halfWidth / halfHeight;
   const cornerScale = scale * (1 + lensStrength * (aspect * aspect + 1));
   const firstColumn = Math.floor(offset.x - cornerScale * aspect);
@@ -217,7 +214,6 @@ function stopMotion() {
   momentum = { x: 0, y: 0 };
   target.x = offset.x;
   target.y = offset.y;
-  target.zoom = offset.zoom;
   stage.classList.remove('moving');
 }
 
@@ -231,12 +227,10 @@ function drawFrame(now) {
   momentum.x *= decay;
   momentum.y *= decay;
   const follow = reducedMotion.matches ? 1 : 1 - .85 ** frames;
-  const zoomFollow = reducedMotion.matches ? 1 : 1 - .88 ** frames;
   offset.x += (target.x - offset.x) * follow;
   offset.y += (target.y - offset.y) * follow;
-  offset.zoom += (target.zoom - offset.zoom) * zoomFollow;
 
-  const remaining = Math.hypot(target.x - offset.x, target.y - offset.y, target.zoom - offset.zoom)
+  const remaining = Math.hypot(target.x - offset.x, target.y - offset.y)
     + Math.hypot(momentum.x, momentum.y) * (16 / .06);
   if (remaining > .001) {
     render();
@@ -244,7 +238,6 @@ function drawFrame(now) {
   } else {
     offset.x = target.x;
     offset.y = target.y;
-    offset.zoom = target.zoom;
     render();
     stopMotion();
   }
@@ -259,7 +252,7 @@ function queueFrame() {
 }
 
 function worldUnitsPerPixel() {
-  return baseScale * offset.zoom / halfHeight;
+  return baseScale / halfHeight;
 }
 
 function showDetails(item, button, photoIndex) {
@@ -299,26 +292,6 @@ document.querySelector('#close').addEventListener('click', () => dialog.close())
 dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
 dialog.addEventListener('close', () => opener?.focus({ preventScroll: true }));
 
-cameraControls.addEventListener('click', event => {
-  const button = event.target.closest('button');
-  if (!button || !layoutUnit) return;
-  const step = Number(button.dataset.zoom);
-  if (step) {
-    const multiplier = step > 0 ? .85 : 1.18;
-    restingZoom = Math.max(1.2, Math.min(3.8, restingZoom * baseScale * multiplier)) / baseScale;
-  } else {
-    momentum.x = 0;
-    momentum.y = 0;
-    // Choose equivalent cells near the current position when the grid has wrapped.
-    const repeatsY = photos.length * rowHeight;
-    target.x = home.x + Math.round((offset.x - home.x) / photos.length) * photos.length;
-    target.y = home.y + Math.round((offset.y - home.y) / repeatsY) * repeatsY;
-    restingZoom = home.zoom;
-  }
-  target.zoom = restingZoom;
-  queueFrame();
-});
-
 stage.addEventListener('keydown', event => {
   if (!Object.hasOwn(turns, event.key)) return;
   const [x, y] = turns[event.key];
@@ -330,7 +303,7 @@ stage.addEventListener('keydown', event => {
 });
 
 stage.addEventListener('wheel', event => {
-  if (drag || !layoutUnit || event.ctrlKey || cameraControls.contains(event.target)) return;
+  if (drag || !layoutUnit || event.ctrlKey) return;
   event.preventDefault();
   const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1;
   const distance = .7 * unit * worldUnitsPerPixel();
@@ -346,7 +319,7 @@ function hideWallCursor() {
 }
 
 function followWallCursor(event) {
-  if (event.pointerType !== 'mouse' || cameraControls.contains(event.target)) {
+  if (event.pointerType !== 'mouse') {
     hideWallCursor();
     return;
   }
@@ -366,7 +339,7 @@ stage.addEventListener('pointerleave', hideWallCursor);
 stage.addEventListener('pointermove', followWallCursor);
 stage.addEventListener('dragstart', event => event.preventDefault());
 stage.addEventListener('pointerdown', event => {
-  if (!event.isPrimary || event.button !== 0 || !layoutUnit || cameraControls.contains(event.target)) return;
+  if (!event.isPrimary || event.button !== 0 || !layoutUnit) return;
   stopMotion();
   suppressClick = false;
   drag = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp, vx: 0, vy: 0, moved: false };
@@ -381,7 +354,6 @@ window.addEventListener('pointermove', event => {
     suppressClick = true;
     stage.setPointerCapture(event.pointerId);
     stage.classList.add('dragging');
-    if (!reducedMotion.matches) target.zoom = restingZoom * 1.08;
   }
   const elapsed = Math.max(event.timeStamp - drag.time, 1);
   const distance = worldUnitsPerPixel();
@@ -405,7 +377,6 @@ function endDrag(event) {
       momentum.x = drag.vx;
       momentum.y = drag.vy;
     }
-    target.zoom = restingZoom;
     stage.classList.remove('dragging');
     queueFrame();
   }
@@ -422,7 +393,6 @@ window.addEventListener('blur', () => {
   stage.classList.remove('dragging');
   drag = null;
   stopMotion();
-  offset.zoom = target.zoom = restingZoom;
   render();
 });
 new ResizeObserver(resizeWall).observe(stage);
