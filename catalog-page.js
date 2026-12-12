@@ -22,6 +22,7 @@ const categories = document.querySelector('#categories');
 const outfitZones = [...document.querySelectorAll('.outfit-zone')];
 const poster = document.querySelector('#outfit');
 const deck = poster.parentElement;
+const productShield = document.querySelector('.catalog-product-shield');
 const spray = poster.querySelector('.catalog-spray');
 const results = document.querySelector('.catalog-results');
 const resultsBody = document.querySelector('.catalog-results-body');
@@ -67,6 +68,7 @@ function prepareCategory(category) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'catalog-product';
+    button.tabIndex = -1;
     const frame = document.createElement('figure');
     const photo = document.createElement('img');
     photo.src = imagePath(item);
@@ -123,6 +125,8 @@ async function openCategory(trigger) {
     const letters = resultsTitle.textContent.replaceAll(' ', '').length;
     await animatePaper(reduced ? 110 : Math.min(780, 515 + letters * 18), time => paint(1, time));
     deck.dataset.paperPhase = 'tearing';
+    productShield.hidden = false;
+    results.inert = false;
     await playPaperPeel(poster, sheet, reduced, paperSeed);
     if (sheet.width !== poster.offsetWidth || sheet.height !== poster.offsetHeight) {
       preparePaper();
@@ -130,9 +134,10 @@ async function openCategory(trigger) {
       setPaperEdge(poster, sheet, true);
     }
     deck.dataset.paperPhase = 'open';
+    productShield.hidden = true;
     returnToOutfit.hidden = false;
-    results.inert = false;
-    resultsTitle.focus({ preventScroll: true });
+    for (const product of grid.children) product.removeAttribute('tabindex');
+    if (!dialog.open) resultsTitle.focus({ preventScroll: true });
   } catch (failure) {
     resetPaper();
     throw failure;
@@ -144,6 +149,7 @@ async function openCategory(trigger) {
 function resetPaper() {
   results.hidden = true;
   results.inert = true;
+  productShield.hidden = true;
   returnToOutfit.hidden = true;
   spray.hidden = true;
   grid.replaceChildren();
