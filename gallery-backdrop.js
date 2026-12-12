@@ -12,7 +12,7 @@ function startGalleryBackdrop(layer) {
   const stage = layer.parentElement;
   const track = stage.querySelector('#track');
   const context = layer.getContext('2d');
-  if (!track || !context || !window.DOMMatrixReadOnly) return;
+  if (!track || !context) return;
 
   const phrases = ['SEWERAT SHOP', 'STREETWEAR', 'LOW PRICE', 'POIZON', 'UNDERGROUND', 'FASHION CULTURE'];
   const strength = Math.min(.7, Math.max(.6, Number(layer.dataset.strength) || .65));
@@ -68,16 +68,14 @@ function startGalleryBackdrop(layer) {
   function buildStencil() {
     const path = new Path2D();
     for (const card of track.children) {
-      if (card.hidden || !card.style.transform) continue;
-      const m = new DOMMatrixReadOnly(card.style.transform);
-      const corner = (x, y) => {
-        const w = m.m14 * x + m.m24 * y + m.m44;
-        return [(m.m11 * x + m.m21 * y + m.m41) / w, (m.m12 * x + m.m22 * y + m.m42) / w];
-      };
-      path.moveTo(...corner(0, 0));
-      path.lineTo(...corner(cardWidth, 0));
-      path.lineTo(...corner(cardWidth, cardHeight));
-      path.lineTo(...corner(0, cardHeight));
+      if (card.hidden || !card.galleryProjection) continue;
+      const { tx, ty, matrix: m } = card.galleryProjection;
+      const rx = m[0] * cardWidth, ry = m[1] * cardWidth, rw = m[3] * cardWidth;
+      const dx = m[4] * cardHeight, dy = m[5] * cardHeight, dw = m[7] * cardHeight;
+      path.moveTo(tx, ty);
+      path.lineTo(tx + rx / (1 + rw), ty + ry / (1 + rw));
+      path.lineTo(tx + (rx + dx) / (1 + rw + dw), ty + (ry + dy) / (1 + rw + dw));
+      path.lineTo(tx + dx / (1 + dw), ty + dy / (1 + dw));
       path.closePath();
     }
     return path;
@@ -152,11 +150,8 @@ function startGalleryBackdrop(layer) {
     schedule();
   }
 
-  resize();
   new ResizeObserver(resize).observe(stage);
-  new MutationObserver(updateStencil).observe(track, {
-    childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'hidden'],
-  });
+  track.addEventListener('galleryframe', updateStencil);
   document.addEventListener('visibilitychange', syncMotion);
   reducedMotion.addEventListener('change', syncMotion);
   schedule();

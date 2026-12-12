@@ -87,7 +87,7 @@ function project(x, y, scale) {
   return { x: u * factor * halfHeight, y: v * factor * halfHeight };
 }
 
-function panelTransform(topLeft, topRight, bottomRight, bottomLeft) {
+function panelTransform(topLeft, topRight, bottomRight, bottomLeft, element) {
   // A homography maps the four photo corners onto the same radial projection.
   const rightX = topRight.x - topLeft.x;
   const rightY = topRight.y - topLeft.y;
@@ -110,7 +110,12 @@ function panelTransform(topLeft, topRight, bottomRight, bottomLeft) {
     0, 0, 1, 0,
     0, 0, 0, 1
   ];
-  return `translate(${halfWidth + topLeft.x}px, ${halfHeight + topLeft.y}px) matrix3d(${matrix.join(',')})`;
+  // Keep the numeric projection for the backdrop instead of parsing CSS
+  // again for every tile in every frame.
+  const tx = halfWidth + topLeft.x;
+  const ty = halfHeight + topLeft.y;
+  element.galleryProjection = { tx, ty, matrix };
+  return `translate(${tx}px, ${ty}px) matrix3d(${matrix.join(',')})`;
 }
 
 function render() {
@@ -143,7 +148,7 @@ function render() {
       const center = project(x + photoWidth / 2, y + photoHeight / 2, scale);
       // The inverse lens contracts distances, so this bounds the entire card and its caption.
       if (Math.abs(center.x) > halfWidth + cardExtent || Math.abs(center.y) > halfHeight + cardExtent) {
-        if (tile) tile.element.hidden = true;
+        if (tile && !tile.element.hidden) tile.element.hidden = true;
         continue;
       }
 
@@ -168,12 +173,13 @@ function render() {
         project(x, y, scale),
         project(x + photoWidth, y, scale),
         project(x + photoWidth, y + photoHeight, scale),
-        project(x, y + photoHeight, scale)
+        project(x, y + photoHeight, scale),
+        element
       );
       const distance = center.x * center.x + center.y * center.y;
       const opacity = Math.max(.32, 1 - .32 ** 2 * distance / (halfHeight * halfHeight)).toFixed(2);
       if (opacity !== tile.opacity) {
-        element.style.setProperty('--tile-opacity', opacity);
+        element.style.opacity = opacity;
         tile.opacity = opacity;
       }
       if (distance < nearestDistance) {
@@ -187,6 +193,7 @@ function render() {
     if (nearest) nearest.tabIndex = 0;
     focusedTile = nearest;
   }
+  track.dispatchEvent(new Event('galleryframe'));
 }
 
 function resizeWall() {

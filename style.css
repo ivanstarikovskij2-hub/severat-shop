@@ -101,7 +101,6 @@ h1, h2, p { margin: 0; }
   border: 0;
   background: #040404;
   cursor: inherit;
-  opacity: var(--tile-opacity, 1);
 }
 .card-photo {
   position: relative;
@@ -140,7 +139,7 @@ h1, h2, p { margin: 0; }
   white-space: nowrap;
   pointer-events: none;
 }
-.stage:not(.moving) .card:hover, .track .card:focus-visible { opacity: 1; }
+.stage:not(.moving) .card:hover, .track .card:focus-visible { opacity: 1 !important; }
 .stage:not(.moving) .card:hover .card-photo,
 .track .card:focus-visible .card-photo { border-color: #aaa7a1; }
 .stage:not(.moving) .card:hover .card-photo::after,

@@ -81,21 +81,26 @@ function makeBlack(sheet, height, paper, random) {
   return { ink, arrival, mist };
 }
 
-function makeWhite(sheet, height, paper, title, random) {
+// Prepare the next coat in small slices while the black spray is moving.
+function* makeWhite(sheet, height, paper, title, random) {
   const { width, titleX } = sheet;
   const stencil = layer(width, height);
   const { end, scale } = writeCatalogLabel(stencil, sheet, title, random);
+  yield;
   const haze = layer(width, height);
   haze.filter = `blur(${Math.max(.5, scale)}px)`;
   haze.drawImage(stencil.canvas, 0, 0);
   const soft = haze.getImageData(0, 0, width, height).data;
+  yield;
   haze.clearRect(0, 0, width, height);
   haze.filter = `blur(${scale * 5.7}px)`;
   haze.drawImage(stencil.canvas, 0, 0);
   const fringe = haze.getImageData(0, 0, width, height).data;
+  yield;
   const ink = stencil.getImageData(0, 0, width, height);
   const arrival = new Uint8Array(width * height);
   for (let y = 0; y < height; y++) {
+    if (y % 16 === 0) yield;
     const wave = .035 * Math.sin(y * .088);
     for (let x = 0; x < width; x++) {
       const i = y * width + x;
@@ -143,24 +148,40 @@ function sprayMist(context, mist, progress) {
   context.restore();
 }
 
-export function paintCatalogTitle(canvas, sheet, title, seed) {
+export function prepareInk(sheet, seed) {
   const { width, cut, height: sheetHeight, borderWidth } = sheet;
   const height = Math.ceil(cut + 31);
+  const paper = paperPixels(width, height, sheetHeight, borderWidth);
+  const black = makeBlack(sheet, height, paper, paperRandom(seed ^ 0x7f6e45));
+  black.display = new ImageData(new Uint8ClampedArray(black.ink.data), width, height);
+  return { paper, black, height };
+}
+
+export function paintCatalogTitle(canvas, sheet, title, seed, prepared = prepareInk(sheet, seed)) {
+  const { width } = sheet;
+  const { height, black, paper } = prepared;
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext('2d');
   const stencil = layer(width, height);
-  const paper = paperPixels(width, height, sheetHeight, borderWidth);
-  const black = makeBlack(sheet, height, paper, paperRandom(seed ^ 0x7f6e45));
-  const white = makeWhite(sheet, height, paper, title.toLocaleUpperCase('ru'), paperRandom(seed ^ 0x2d0b93));
-  for (const pass of [black, white]) {
-    pass.display = new ImageData(new Uint8ClampedArray(pass.ink.data), width, height);
-  }
-  let blackProgress = -1;
-  let textProgress = -1;
+  const lettering = makeWhite(sheet, height, paper, title.toLocaleUpperCase('ru'), paperRandom(seed ^ 0x2d0b93));
+  let white;
+  let blackProgress = 0;
+  let textProgress = 0;
   const backing = layer(width, height);
 
   return (blackTime, textTime) => {
+    if (!white && (blackTime > 0 || textTime > 0)) {
+      const deadline = performance.now() + 3;
+      do {
+        const step = lettering.next();
+        if (step.done) {
+          white = step.value;
+          white.display = new ImageData(new Uint8ClampedArray(white.ink.data), width, height);
+          break;
+        }
+      } while (textTime > 0 || performance.now() < deadline);
+    }
     if (blackTime !== blackProgress) reveal(backing, black, blackTime);
     if (textTime !== textProgress) reveal(stencil, white, textTime);
     blackProgress = blackTime;
@@ -168,6 +189,6 @@ export function paintCatalogTitle(canvas, sheet, title, seed) {
     context.clearRect(0, 0, width, height);
     context.drawImage(backing.canvas, 0, 0);
     sprayMist(context, black.mist, blackTime);
-    context.drawImage(stencil.canvas, 0, 0);
+    if (textTime > 0) context.drawImage(stencil.canvas, 0, 0);
   };
 }

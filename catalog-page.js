@@ -1,5 +1,5 @@
 import { animatePaper, paperGeometry, pastePaperPoster, playPaperPeel, setPaperEdge } from './catalog-peel.js?v=tag-fold';
-import { paintCatalogTitle } from './catalog-spray.js?v=tag-fold';
+import { paintCatalogTitle, prepareInk } from './catalog-spray.js?v=ink-cache';
 
 const items = window.severatCatalog;
 const config = window.seweratCatalogConfig;
@@ -52,7 +52,7 @@ let categoryTrigger;
 let navigatorScroll;
 let paperSeed;
 let sheet;
-let paint;
+let nextInk;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const imagePath = item => 'assets/' + item.photos[0] + '.jpg';
@@ -88,20 +88,36 @@ function prepareCategory(category) {
   empty.hidden = products.length > 0;
 }
 
-function preparePaper() {
-  sheet = paperGeometry(poster, paperSeed);
+// The black layer is independent of the selected product category. Keep
+// just one fresh sheet in reserve, and discard it if dimensions change.
+function warmInk() {
+  if (!window.requestIdleCallback) return;
+  requestIdleCallback(() => {
+    if (movingPaper || !results.hidden || document.hidden || nextInk) return;
+    const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+    const geometry = paperGeometry(poster, seed);
+    nextInk = { seed, width: innerWidth, geometry, ink: prepareInk(geometry, seed) };
+  });
+}
+window.addEventListener('load', warmInk, { once: true });
+
+function preparePaper(prepared) {
+  sheet = prepared?.geometry ?? paperGeometry(poster, paperSeed);
   deck.style.setProperty('--paper-results-top', `${Math.ceil(sheet.cut + 3)}px`);
   deck.style.setProperty('--paper-return-y', `${Math.max(17, Math.round(sheet.cut * .11))}px`);
   deck.style.setProperty('--paper-title-x', `${sheet.titleX}px`);
-  paint = paintCatalogTitle(spray, sheet, resultsTitle.textContent, paperSeed);
+  return paintCatalogTitle(spray, sheet, resultsTitle.textContent, paperSeed, prepared?.ink);
+}
+
+function resizeOpenedPaper() {
+  if (sheet.width === poster.offsetWidth && sheet.height === poster.offsetHeight) return;
+  const paint = preparePaper();
+  paint(1, 1);
+  setPaperEdge(poster, sheet, true);
 }
 
 new ResizeObserver(() => {
-  if (!movingPaper && !results.hidden && (sheet.width !== poster.offsetWidth || sheet.height !== poster.offsetHeight)) {
-    preparePaper();
-    paint(1, 1);
-    setPaperEdge(poster, sheet, true);
-  }
+  if (!movingPaper && !results.hidden) resizeOpenedPaper();
 }).observe(poster);
 
 async function openCategory(trigger) {
@@ -109,14 +125,17 @@ async function openCategory(trigger) {
   movingPaper = true;
   categoryTrigger = trigger;
   navigatorScroll = scrollY;
-  paperSeed = crypto.getRandomValues(new Uint32Array(1))[0];
+  if (nextInk && (nextInk.width !== innerWidth || nextInk.geometry.width !== poster.offsetWidth
+    || nextInk.geometry.height !== poster.offsetHeight)) nextInk = undefined;
+  paperSeed = nextInk?.seed ?? crypto.getRandomValues(new Uint32Array(1))[0];
   const category = trigger.dataset.category;
   highlightCategory(category);
   const reduced = reducedMotion.matches;
 
   try {
     prepareCategory(category);
-    preparePaper();
+    const paint = preparePaper(nextInk);
+    nextInk = undefined;
     poster.inert = true;
     results.hidden = false;
     resultsBody.scrollTop = 0;
@@ -132,11 +151,7 @@ async function openCategory(trigger) {
     productShield.hidden = false;
     results.inert = false;
     await playPaperPeel(poster, sheet, reduced, paperSeed);
-    if (sheet.width !== poster.offsetWidth || sheet.height !== poster.offsetHeight) {
-      preparePaper();
-      paint(1, 1);
-      setPaperEdge(poster, sheet, true);
-    }
+    resizeOpenedPaper();
     deck.dataset.paperPhase = 'open';
     productShield.hidden = true;
     returnToOutfit.hidden = false;
@@ -163,6 +178,7 @@ function resetPaper() {
   poster.inert = false;
   categoryTrigger.focus({ preventScroll: true });
   if (scrollY !== navigatorScroll) window.scrollTo({ top: navigatorScroll, behavior: 'instant' });
+  warmInk();
 }
 
 async function restoreNavigator() {

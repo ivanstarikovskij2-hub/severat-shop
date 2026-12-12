@@ -186,6 +186,7 @@
 .paper-fold::after { content: ""; position: absolute; inset: 0; z-index: 3; background: var(--crease-light); }
 .paper-facet .catalog-outfit::before { filter: none; }
 .paper-verso { --paper-edge: clamp(48px, 9.5vw, 126px); isolation: isolate; }
+.paper-verso::before, .paper-verso::after { will-change: filter; }
 .paper-verso::before { filter: grayscale(1) invert(1) sepia(.24) brightness(.93) contrast(1.13); }
 .paper-verso::after {
   content: "";
