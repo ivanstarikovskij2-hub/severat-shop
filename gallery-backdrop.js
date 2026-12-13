@@ -1,21 +1,13 @@
-const layer = document.querySelector('[data-gallery-backdrop]');
-if (layer) {
-  // Match the gallery breakpoint and keep the black stage on rotated phones.
-  const mobile = matchMedia('(max-width: 767px), (pointer: coarse) and (orientation: landscape) and (max-height: 767px)');
-  let stopBackdrop;
-  function syncBackdrop() {
-    if (mobile.matches) {
-      stopBackdrop?.();
-      stopBackdrop = undefined;
-    } else {
-      stopBackdrop ??= startGalleryBackdrop(layer);
-    }
-  }
-  mobile.addEventListener('change', syncBackdrop);
-  syncBackdrop();
-}
+(function startGalleryBackdrop() {
+  // A narrow desktop window is still a desktop. Use the physical screen's
+  // short side only as a fallback for touch devices without a phone hint.
+  const phone = navigator.userAgentData?.mobile
+    || /iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent)
+    || (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches
+      && Math.min(screen.width, screen.height) <= 600);
+  const layer = document.querySelector('[data-gallery-backdrop]');
+  if (!layer || phone) return;
 
-function startGalleryBackdrop(layer) {
   const stage = layer.parentElement;
   const track = stage.querySelector('#track');
   const context = layer.getContext('2d');
@@ -157,21 +149,10 @@ function startGalleryBackdrop(layer) {
     schedule();
   }
 
-  const observer = new ResizeObserver(resize);
-  observer.observe(stage);
+  new ResizeObserver(resize).observe(stage);
   track.addEventListener('galleryframe', updateStencil);
   document.addEventListener('visibilitychange', syncMotion);
   reducedMotion.addEventListener('change', syncMotion);
   schedule();
 
-  return () => {
-    observer.disconnect();
-    track.removeEventListener('galleryframe', updateStencil);
-    document.removeEventListener('visibilitychange', syncMotion);
-    reducedMotion.removeEventListener('change', syncMotion);
-    clearTimeout(timer);
-    cancelAnimationFrame(animation);
-    layer.hidden = true;
-    layer.width = layer.height = 0;
-  };
-}
+})();
