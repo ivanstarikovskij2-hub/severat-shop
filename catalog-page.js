@@ -1,5 +1,5 @@
-import { animatePaper, paperGeometry, pastePaperPoster, playPaperPeel, setPaperEdge } from './catalog-peel.js?v=tag-fold';
-import { paintCatalogTitle, prepareInk } from './catalog-spray.js?v=ink-cache';
+import { animatePaper, paperGeometry, prepareFold, pastePaperPoster, playPaperPeel, setPaperEdge } from './catalog-peel.js?v=paper-motion';
+import { paintCatalogTitle, prepareInk } from './catalog-spray.js?v=paper-motion';
 
 const items = window.severatCatalog;
 const config = window.seweratCatalogConfig;
@@ -144,13 +144,17 @@ async function openCategory(trigger) {
     if (deck.getBoundingClientRect().top < 0) {
       deck.scrollIntoView({ block: 'start', behavior: reduced ? 'instant' : 'smooth' });
     }
-    await animatePaper(reduced ? 0 : sheet.mobile ? 295 : 540, time => paint(time, 0));
+    const fold = reduced ? null : prepareFold(poster, sheet);
+    await animatePaper(reduced ? 0 : sheet.mobile ? 295 : 540, time => {
+      paint(time, 0);
+      if (time > .15) fold?.prepare();
+    });
     deck.dataset.paperPhase = 'writing';
     await animatePaper(reduced ? 0 : sheet.mobile ? 175 : 310, time => paint(1, time));
     deck.dataset.paperPhase = 'tearing';
     productShield.hidden = false;
     results.inert = false;
-    await playPaperPeel(poster, sheet, reduced, paperSeed);
+    await playPaperPeel(poster, sheet, reduced, paperSeed, fold);
     resizeOpenedPaper();
     deck.dataset.paperPhase = 'open';
     productShield.hidden = true;

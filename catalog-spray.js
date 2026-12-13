@@ -1,8 +1,7 @@
-import { paperRandom } from './catalog-peel.js?v=tag-fold';
+import { paperRandom } from './catalog-peel.js?v=paper-motion';
 import { writeCatalogLabel } from './catalog-lettering.js?v=tag-fold';
 
-const material = new Image();
-material.src = 'catalog-paper.png';
+import { paperSurface } from './catalog-peel.js?v=paper-motion';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -11,25 +10,6 @@ function layer(width, height) {
   image.width = width;
   image.height = height;
   return image.getContext('2d', { willReadFrequently: true });
-}
-
-function paperPixels(width, height, sheetHeight, edge) {
-  const surface = layer(width, height);
-  if (material.naturalWidth) {
-    const sourceX = [0, 280, material.naturalWidth - 280, material.naturalWidth];
-    const sourceY = [0, 280, material.naturalHeight - 280, material.naturalHeight];
-    const x = [0, edge, width - edge, width];
-    const y = [0, edge, sheetHeight - edge, sheetHeight];
-    for (let row = 0; row < 3; row += 1) {
-      for (let column = 0; column < 3; column += 1) {
-        surface.drawImage(material, sourceX[column], sourceY[row], sourceX[column + 1] - sourceX[column], sourceY[row + 1] - sourceY[row], x[column], y[row], x[column + 1] - x[column], y[row + 1] - y[row]);
-      }
-    }
-  } else {
-    surface.fillStyle = '#171719';
-    surface.fillRect(0, 0, width, height);
-  }
-  return surface.getImageData(0, 0, width, height).data;
 }
 
 // Store when each droplet lands. Thousands of individual deposits build up the
@@ -42,6 +22,10 @@ function makeBlack(sheet, height, paper, random) {
   const right = width - titleX * .48;
   const [a, b, c] = Array.from({ length: 3 }, () => random() * Math.PI * 2);
   const softness = .8 + random() * .35;
+  const passes = Array.from({ length: width }, (_, x) => {
+    const position = (x - left) / (right - left);
+    return .045 + .83 * (mobile ? position : position + .145 * Math.sin(Math.PI * position));
+  });
   const top = Array.from({ length: width }, (_, x) => (mobile ? 14 : 16)
     + Math.sin(x * .044 + a) * 3 + Math.cos(x * .018 + b) * 4);
   const bottom = Array.from({ length: width }, (_, x) => Math.max(ripY(x) + 10, headingBottom + 9));
@@ -64,9 +48,7 @@ function makeBlack(sheet, height, paper, random) {
       ink.data[pixel + 1] = tone;
       ink.data[pixel + 2] = tone + 1;
       ink.data[pixel + 3] = opacity * paper[pixel + 3];
-      const position = (x - left) / (right - left);
-      const progress = mobile ? position : position + .145 * Math.sin(Math.PI * position);
-      const pass = .045 + .83 * progress + sweep + (grain - .5) * .145 * softness;
+      const pass = passes[x] + sweep + (grain - .5) * .145 * softness;
       arrival[index] = clamp(Math.round(pass * 254), 1, 237);
     }
   }
@@ -125,14 +107,41 @@ function* makeWhite(sheet, height, paper, title, random) {
   return { ink, arrival };
 }
 
+// Bound each arrival time by its leftmost and rightmost droplets. Only
+// the moving edge needs a new alpha value or an upload to the canvas.
+function prepareDisplay(coat) {
+  const { ink, arrival } = coat;
+  const left = new Uint32Array(256).fill(ink.width);
+  const right = new Uint32Array(256);
+  const display = new ImageData(new Uint8ClampedArray(ink.data), ink.width, ink.height);
+  for (let i = 0; i < arrival.length; i++) {
+    const time = arrival[i];
+    if (!time) continue;
+    const x = i % ink.width;
+    left[time] = Math.min(left[time], x);
+    right[time] = Math.max(right[time], x + 1);
+    display.data[i * 4 + 3] = 0;
+  }
+  return { ...coat, display, left, right, limit: 0 };
+}
+
 function reveal(context, layerData, progress) {
   const limit = progress * 255;
-  const { ink, arrival, display } = layerData;
-  for (let index = 0; index < arrival.length; index += 1) {
-    const alpha = index * 4 + 3;
-    display.data[alpha] = ink.data[alpha] * clamp((limit - arrival[index]) / 18, 0, 1);
+  const { ink, arrival, display, left, right } = layerData;
+  let start = ink.width, end = 0;
+  for (let t = Math.max(1, Math.floor(layerData.limit - 18)); t <= limit; t++) {
+    start = Math.min(start, left[t]);
+    end = Math.max(end, right[t]);
   }
-  context.putImageData(display, 0, 0);
+  layerData.limit = limit;
+  if (end <= start) return;
+  for (let row = 0; row < arrival.length; row += ink.width) {
+    for (let index = row + start; index < row + end; index++) {
+      const alpha = index * 4 + 3;
+      display.data[alpha] = ink.data[alpha] * clamp((limit - arrival[index]) / 18, 0, 1);
+    }
+  }
+  context.putImageData(display, 0, 0, start, 0, end - start, ink.height);
 }
 
 function sprayMist(context, mist, progress) {
@@ -149,12 +158,11 @@ function sprayMist(context, mist, progress) {
 }
 
 export function prepareInk(sheet, seed) {
-  const { width, cut, height: sheetHeight, borderWidth } = sheet;
+  const { width, cut } = sheet;
   const height = Math.ceil(cut + 31);
-  const paper = paperPixels(width, height, sheetHeight, borderWidth);
+  const paper = paperSurface(sheet, height).getImageData(0, 0, width, height).data;
   const black = makeBlack(sheet, height, paper, paperRandom(seed ^ 0x7f6e45));
-  black.display = new ImageData(new Uint8ClampedArray(black.ink.data), width, height);
-  return { paper, black, height };
+  return { paper, black: prepareDisplay(black), height };
 }
 
 export function paintCatalogTitle(canvas, sheet, title, seed, prepared = prepareInk(sheet, seed)) {
@@ -176,8 +184,7 @@ export function paintCatalogTitle(canvas, sheet, title, seed, prepared = prepare
       do {
         const step = lettering.next();
         if (step.done) {
-          white = step.value;
-          white.display = new ImageData(new Uint8ClampedArray(white.ink.data), width, height);
+          white = prepareDisplay(step.value);
           break;
         }
       } while (textTime > 0 || performance.now() < deadline);

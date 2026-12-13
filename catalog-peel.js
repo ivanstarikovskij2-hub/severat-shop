@@ -31,7 +31,6 @@ export function paperGeometry(poster, seed) {
   // out of the attached region towards the part pulled up from the page.
   const nx = depth / diagonal;
   const ny = width * pitch / diagonal;
-  const angle = Math.atan2(nx, -ny) * 180 / Math.PI;
   const first = -ny * width - 18;
   const last = nx * height + 18;
   const length = last - first;
@@ -85,26 +84,18 @@ export function paperGeometry(poster, seed) {
   const ridgePath = 'M' + top.join(' ') + ' L';
   const corePath = ridgePath + bottom.reverse().join(' ') + 'Z';
   const plyPath = ridgePath + ply.reverse().join(' ') + 'Z';
-  const svgOutline = outline.map(([x, y]) => `${x} ${y.toFixed(2)}`).join(',');
-  const lowerClip = `polygon(${outline.map(([x, y]) => `${x}px ${y.toFixed(2)}px`).join(',')},100% 100%,0 100%)`;
+  const svgOutline = outline.map(([x, y]) => `${x} ${y.toFixed(2)}`).reverse().join(',');
   return { width, height, cut, mobile, titleX, headingBottom, borderWidth, nx, ny, edge, ripY,
-    corePath, plyPath, fuzzPath: fuzz.join(''), lowerClip, outline, svgOutline, angle, span: nx * width + ny * height };
+    corePath, plyPath, fuzzPath: fuzz.join(''), outline, svgOutline, span: nx * width + ny * height };
 }
 
-function strip(tear, start, end, lowerRagged = true, upperRagged = true, unit = 'px') {
-  const { nx, ny, edge } = tear;
-  function side(distance, ragged, reverse) {
-    if (!ragged) {
-      const endpoints = reverse ? [edge.at(-1), edge[0]] : [edge[0], edge.at(-1)];
-      return endpoints.map(({ x, y }) => `${(x + distance * nx).toFixed(2)}${unit} ${(y + distance * ny).toFixed(2)}${unit}`);
-    }
-    return edge.map((_, index) => {
-      const { x, y, offset } = edge[reverse ? edge.length - index - 1 : index];
-      return `${(x + (distance + offset) * nx).toFixed(2)}${unit} ${(y + (distance + offset) * ny).toFixed(2)}${unit}`;
-    });
+function attachedPoints({ nx, ny, edge }, crease) {
+  const point = ({ x, y }, d) => `${(x + d * nx).toFixed(2)} ${(y + d * ny).toFixed(2)}`;
+  const points = [point(edge[0], -24), point(edge.at(-1), -24)];
+  for (let i = edge.length - 1; i >= 0; i--) {
+    points.push(point(edge[i], crease + edge[i].offset));
   }
-  const points = side(start, lowerRagged, false).concat(side(end, upperRagged, true)).join(',');
-  return unit ? `polygon(${points})` : points;
+  return points.join(',');
 }
 
 function copyNavigator(poster) {
@@ -116,60 +107,293 @@ function copyNavigator(poster) {
   return front;
 }
 
-function createFacet(poster, overlay, clip) {
-  const facet = document.createElement('div');
-  facet.className = 'paper-facet';
-  const fold = document.createElement('div');
-  fold.className = 'paper-fold';
-  if (clip) fold.style.clipPath = clip;
-  const front = copyNavigator(poster);
-  const back = document.createElement('div');
-  back.className = 'paper-verso';
-  fold.append(front, back);
-  facet.append(fold);
-  overlay.append(facet);
-  return { facet, front, back, fold };
+const material = new Image();
+material.src = 'catalog-paper.png';
+const grain = new Image();
+grain.src = 'crumpled-paper.jpg';
+
+function layer(width, height) {
+  const image = document.createElement('canvas');
+  image.width = width;
+  image.height = height;
+  return image.getContext('2d', { willReadFrequently: true });
 }
 
-function bendFacet(parts, tear, crease, index, count, arc, length) {
-  const { facet, front, back } = parts;
-  const step = length / count;
-  const from = step * index;
-  const to = from + step;
-  const { nx, ny, span } = tear;
-  const visible = length > 2 && crease + from < span + 7 && crease + to > -7;
-  facet.hidden = !visible;
-  if (!visible) return;
+export function paperSurface({ width, height: sheetHeight, borderWidth: edge }, height = sheetHeight) {
+  const surface = layer(width, height);
+  if (material.naturalWidth) {
+    const sourceX = [0, 280, material.naturalWidth - 280, material.naturalWidth];
+    const sourceY = [0, 280, material.naturalHeight - 280, material.naturalHeight];
+    const x = [0, edge, width - edge, width];
+    const y = [0, edge, sheetHeight - edge, sheetHeight];
+    for (let row = 0; row < 3; row += 1) {
+      for (let column = 0; column < 3; column += 1) {
+        surface.drawImage(material, sourceX[column], sourceY[row], sourceX[column + 1] - sourceX[column], sourceY[row + 1] - sourceY[row], x[column], y[row], x[column + 1] - x[column], y[row + 1] - y[row]);
+      }
+    }
+  } else {
+    surface.fillStyle = '#171719';
+    surface.fillRect(0, 0, width, height);
+  }
+  return surface;
+}
 
-  // Map this strip to a chord of the curled paper. Adjacent chords share
-  // endpoints in camera space, while the sheet still attached stays flat.
-  const angle0 = arc * index / count;
-  const angle1 = arc * (index + 1) / count;
-  const radius = length / arc;
-  const along = radius * (Math.sin(angle1) - Math.sin(angle0)) / step;
-  const up = radius * (Math.cos(angle0) - Math.cos(angle1)) / step;
-  const origin = crease + radius * Math.sin(angle0) - along * (crease + from);
-  const lifted = radius * (1 - Math.cos(angle0)) - up * (crease + from);
-  const across = (along - 1) * nx * ny;
-  facet.style.clipPath = strip(tear, crease + from - .2, crease + to + .2, index === 0, index === count - 1);
-  facet.style.transform = `matrix3d(${[
-    1 + (along - 1) * nx * nx, across, up * nx, 0,
-    across, 1 + (along - 1) * ny * ny, up * ny, 0,
-    -up * nx, -up * ny, along, 0,
-    origin * nx, origin * ny, lifted, 1,
-  ].map(value => value.toFixed(5)).join(',')})`;
-  facet.style.zIndex = String(index + 1);
-  const midpoint = (angle0 + angle1) / 2;
-  const turned = midpoint > Math.PI / 2;
-  front.hidden = turned;
-  back.hidden = !turned;
-  // Sample the same lighting curve at the shared ends of adjacent strips.
-  const shade = angle => turned
-    ? `rgba(46,30,17,${.52 * (1 + Math.cos(angle))})`
-    : `rgba(255,244,218,${.16 * Math.sin(angle) ** 3})`;
-  parts.fold.style.setProperty('--crease-light', `linear-gradient(${tear.angle}deg,
-    ${shade(angle0)} ${100 * (crease + from) / span}%,
-    ${shade(angle1)} ${100 * (crease + to) / span}%)`);
+// The flat poster remains interactive HTML. Only the curling strips need a
+// texture. Share two surfaces across all chords instead of cloning the DOM,
+// filters and SVG paths for every strip.
+function drawFace(ctx, poster) {
+  const box = poster.getBoundingClientRect();
+  const figure = poster.querySelector('.outfit-figure img');
+  const rect = figure.getBoundingClientRect();
+  if (figure.naturalWidth) {
+    ctx.save();
+    ctx.globalAlpha = .16;
+    ctx.translate(rect.left - box.left, rect.top - box.top);
+    ctx.scale(rect.width / 1024, rect.height / 1536);
+    ctx.save();
+    ctx.clip(new Path2D(document.querySelector('#outfit-cutout path').getAttribute('d')));
+    ctx.drawImage(figure, 0, 0, 1024, 1536);
+    ctx.restore();
+    ctx.lineWidth = 2 * 1024 / rect.width;
+    ctx.shadowBlur = 5;
+    for (const path of poster.querySelectorAll('.outfit-zone path')) {
+      ctx.shadowColor = ctx.strokeStyle = getComputedStyle(path).getPropertyValue('--neon').trim();
+      ctx.stroke(new Path2D(path.getAttribute('d')));
+    }
+    ctx.restore();
+  }
+  ctx.textBaseline = 'middle';
+  for (const button of poster.querySelectorAll('.catalog-categories button')) {
+    const style = getComputedStyle(button);
+    const { left, top, width, height } = button.getBoundingClientRect();
+    const x = left - box.left, y = top - box.top;
+    const neon = style.getPropertyValue('--neon').trim();
+    ctx.fillStyle = style.backgroundColor;
+    ctx.fillRect(x, y, width, height);
+    ctx.fillStyle = style.borderBottomColor;
+    ctx.fillRect(x, y + height - 1, width, 1);
+    ctx.fillStyle = style.color;
+    ctx.font = style.fontSize + ' ' + style.fontFamily;
+    ctx.fillText(button.textContent, x + 24, y + height / 2);
+    ctx.fillStyle = ctx.strokeStyle = neon;
+    ctx.beginPath();
+    ctx.arc(x + 9, y + height / 2, 3.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillText('↘', x + width - 22, y + height / 2);
+  }
+}
+
+function paperBack(sheet, paper) {
+  const { width, height } = sheet;
+  const back = layer(width, height);
+  back.filter = 'grayscale(1) invert(1) sepia(.24) brightness(.93) contrast(1.13)';
+  back.drawImage(paper, 0, 0);
+  back.filter = 'none';
+  if (grain.naturalWidth) {
+    const tile = layer(460, Math.round(460 * grain.naturalHeight / grain.naturalWidth));
+    tile.drawImage(grain, 0, 0, tile.canvas.width, tile.canvas.height);
+    tile.globalCompositeOperation = 'multiply';
+    tile.fillStyle = '#e4d7c7';
+    tile.fillRect(0, 0, tile.canvas.width, tile.canvas.height);
+    back.globalCompositeOperation = 'multiply';
+    back.globalAlpha = .9;
+    back.fillStyle = back.createPattern(tile.canvas, 'repeat');
+    back.fillRect(0, 0, width, height);
+    back.globalCompositeOperation = 'destination-in';
+    back.globalAlpha = 1;
+    back.drawImage(paper, 0, 0);
+  }
+  return back.canvas;
+}
+
+export function prepareFold(poster, sheet) {
+  const fold = {};
+  // Spread the two textures over the spray pass. Finish synchronously only
+  // if the tab was throttled or hidden during the entire transition.
+  function prepare() {
+    if (fold.ready) return;
+    if (!fold.front) fold.front = paperSurface(sheet).canvas;
+    else if (!sheet.fibers) sheet.fibers = makeFibers(sheet);
+    else if (!fold.back) fold.back = paperBack(sheet, fold.front);
+    else {
+      drawFace(fold.front.getContext('2d'), poster);
+      const upper = new Path2D();
+      upper.moveTo(0, 0);
+      for (const [x, y] of sheet.outline) upper.lineTo(x, y);
+      upper.lineTo(sheet.width, 0);
+      for (const face of [fold.front, fold.back]) {
+        const context = face.getContext('2d');
+        context.globalCompositeOperation = 'destination-out';
+        context.fill(upper);
+      }
+      fold.ready = true;
+      return;
+    }
+  }
+  fold.prepare = prepare;
+  fold.finish = () => {
+    while (!fold.ready) prepare();
+  };
+  return fold;
+}
+
+function curlSurface(deck, tear, fold) {
+  fold.finish();
+  const { width, height, nx, ny, outline, edge } = tear;
+  const ctx = layer(width, height);
+  const canvas = ctx.canvas;
+  canvas.className = 'paper-curl';
+  canvas.setAttribute('aria-hidden', 'true');
+  deck.append(canvas);
+  const lower = new Path2D();
+  for (const [x, y] of outline) lower.lineTo(x, y);
+  lower.lineTo(width, height);
+  lower.lineTo(0, height);
+  lower.closePath();
+  ctx.clip(lower);
+  const count = tear.mobile || navigator.hardwareConcurrency < 5 ? 6 : 8;
+  const offset = (nx * width + ny * height) / 2;
+  const centre = (nx * height - ny * width) / 2;
+  const first = -ny * width - 18;
+  const last = nx * height + 18;
+
+  function draw(crease, arc, length) {
+    ctx.clearRect(0, 0, width, height);
+    if (length <= 2) return;
+    const radius = length / arc;
+    const step = length / count;
+    const bulge = radius * Math.sin(Math.min(arc, Math.PI / 2));
+    const reach = 24 + length * .35;
+    const lift = radius * (1 - Math.cos(Math.min(arc, Math.PI / 2)));
+    const peak = offset + (crease + bulge - offset) * 1150 / (1150 - lift) - 2;
+    const shade = ctx.createLinearGradient(peak * nx, peak * ny, (peak + reach) * nx, (peak + reach) * ny);
+    shade.addColorStop(0, '#130d0bca');
+    shade.addColorStop(.47, '#21161361');
+    shade.addColorStop(1, 'transparent');
+    ctx.fillStyle = shade;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(peak * nx - first * ny, peak * ny + first * nx);
+    ctx.lineTo(peak * nx - last * ny, peak * ny + last * nx);
+    ctx.lineTo((peak + reach) * nx - last * ny, (peak + reach) * ny + last * nx);
+    ctx.lineTo((peak + reach) * nx - first * ny, (peak + reach) * ny + first * nx);
+    ctx.clip();
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+
+    // Project the same circular arc as the CSS perspective camera. Points
+    // on each crease have identical depth. Interpolate between adjacent
+    // projected creases, keeping the texture fixed to the original sheet.
+    function project(i) {
+      const angle = arc * i / count;
+      const scale = 1150 / (1150 - radius * (1 - Math.cos(angle)));
+      const d = offset + (crease + radius * Math.sin(angle) - offset) * scale;
+      return { angle, scale, d };
+    }
+    let a = project(0);
+    for (let i = 0; i < count; i++) {
+      const b = project(i + 1);
+      const from = crease + step * i;
+      const to = from + step;
+      const along = (b.d - a.d) / step;
+      const across = (a.scale + b.scale) / 2;
+      if (Math.abs(along) > .001 && from < tear.span + 7 && to > -7) {
+        const turned = a.angle + b.angle > Math.PI;
+        ctx.save();
+        ctx.transform(nx, ny, -ny, nx, 0, 0);
+        ctx.transform(along, 0, 0, across, a.d - along * from, centre * (1 - across));
+        ctx.transform(nx, -ny, ny, nx, 0, 0);
+        ctx.beginPath();
+        if (i === 0) {
+          for (const p of edge) ctx.lineTo(p.x + nx * (from + p.offset - 1), p.y + ny * (from + p.offset - 1));
+        } else {
+          ctx.moveTo(nx * (from - 1) - ny * first, ny * (from - 1) + nx * first);
+          ctx.lineTo(nx * (from - 1) - ny * last, ny * (from - 1) + nx * last);
+        }
+        if (i === count - 1) {
+          for (let j = edge.length - 1; j >= 0; j--) {
+            const p = edge[j];
+            ctx.lineTo(p.x + nx * (to + p.offset + .2), p.y + ny * (to + p.offset + .2));
+          }
+        } else {
+          ctx.lineTo(nx * (to + 1) - ny * last, ny * (to + 1) + nx * last);
+          ctx.lineTo(nx * (to + 1) - ny * first, ny * (to + 1) + nx * first);
+        }
+        ctx.clip();
+        ctx.drawImage(turned ? fold.back : fold.front, 0, 0);
+        const light = ctx.createLinearGradient(nx * from, ny * from, nx * to, ny * to);
+        const tone = angle => turned
+          ? `rgba(46,30,17,${.52 * (1 + Math.cos(angle))})`
+          : `rgba(255,244,218,${.16 * Math.sin(angle) ** 3})`;
+        light.addColorStop(0, tone(a.angle));
+        light.addColorStop(1, tone(b.angle));
+        ctx.fillStyle = light;
+        ctx.fillRect(0, 0, width, height);
+        ctx.restore();
+      }
+      a = b;
+    }
+  }
+  return { canvas, draw };
+}
+
+// Rasterize the fine threads and their shadow once in a narrow band.
+function makeFibers(tear) {
+  const { width, cut, outline, corePath, plyPath, fuzzPath } = tear;
+  const top = Math.floor(outline.reduce((min, [, y]) => Math.min(min, y), cut)) - 32;
+  const height = Math.ceil(cut - top + 44);
+  const ratio = window.devicePixelRatio || 1;
+  const ctx = layer(Math.ceil(width * ratio), Math.ceil(height * ratio));
+  ctx.scale(ratio, ratio);
+  ctx.translate(0, -top);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const core = new Path2D(corePath);
+  ctx.shadowColor = '#271c15b5';
+  ctx.shadowOffsetY = 4 * ratio;
+  ctx.shadowBlur = 8 * ratio;
+  ctx.fillStyle = '#918073';
+  ctx.fill(core);
+  ctx.shadowColor = 'transparent';
+  ctx.strokeStyle = '#57463d';
+  ctx.lineWidth = 1.4;
+  ctx.stroke(core);
+  const ply = new Path2D(plyPath);
+  ctx.fillStyle = '#d3c4b5';
+  ctx.fill(ply);
+  ctx.strokeStyle = '#f5e8d9';
+  ctx.lineWidth = 1;
+  ctx.stroke(ply);
+  ctx.strokeStyle = '#fff7eadd';
+  ctx.lineWidth = .85;
+  ctx.stroke(new Path2D(fuzzPath));
+  const visible = layer(ctx.canvas.width, ctx.canvas.height);
+  visible.scale(ratio, ratio);
+  visible.translate(0, -top);
+  function reveal(crease, pivot = width) {
+    visible.clearRect(0, top, width, height);
+    visible.save();
+    if (crease !== undefined) {
+      visible.beginPath();
+      for (const { x, y, offset } of tear.edge) {
+        visible.lineTo(x + tear.nx * (crease + offset), y + tear.ny * (crease + offset));
+      }
+      visible.lineTo(0, tear.height + width);
+      visible.lineTo(width + tear.height, tear.height);
+      visible.clip();
+    }
+    visible.drawImage(ctx.canvas, 0, top, width, height);
+    if (pivot < width) {
+      const fade = visible.createLinearGradient(pivot, 0, pivot + 20, 0);
+      fade.addColorStop(0, 'black');
+      fade.addColorStop(1, 'transparent');
+      visible.globalCompositeOperation = 'destination-in';
+      visible.fillStyle = fade;
+      visible.fillRect(0, top, width, height);
+    }
+    visible.restore();
+  }
+  return { canvas: visible.canvas, top, height, reveal };
 }
 
 export function setPaperEdge(poster, tear, detached) {
@@ -177,21 +401,21 @@ export function setPaperEdge(poster, tear, detached) {
   const attached = document.querySelector('#paper-attached');
   const fibers = poster.parentElement.querySelector('.paper-rip-fibers');
   if (detached) {
-    anchor.setAttribute('points', `0 0,${tear.width} 0,${tear.svgOutline.split(',').reverse().join(',')}`);
+    anchor.setAttribute('points', `0 0,${tear.width} 0,${tear.svgOutline}`);
     attached.removeAttribute('points');
-    fibers.setAttribute('viewBox', `0 0 ${tear.width} ${tear.height}`);
-    fibers.querySelector('.rip-core').setAttribute('d', tear.corePath);
-    fibers.querySelector('.rip-ply').setAttribute('d', tear.plyPath);
-    fibers.querySelector('.rip-fuzz').setAttribute('d', tear.fuzzPath);
-    fibers.removeAttribute('hidden');
-    fibers.style.removeProperty('clip-path');
-    fibers.style.removeProperty('mask-image');
+    const band = tear.fibers ??= makeFibers(tear);
+    if (fibers.firstChild !== band.canvas) fibers.replaceChildren(band.canvas);
+    fibers.hidden = false;
+    band.reveal();
+    band.canvas.style.top = band.top + 'px';
+    band.canvas.style.height = band.height + 'px';
     poster.style.clipPath = 'url(#poster-coverage)';
   } else {
     poster.style.removeProperty('clip-path');
-    fibers.setAttribute('hidden', '');
+    fibers.hidden = true;
+    fibers.replaceChildren();
   }
-  return { attached, fibers };
+  return attached;
 }
 
 export function animatePaper(duration, draw) {
@@ -242,7 +466,7 @@ function pacedTear(random) {
 
 // The last layer of backing lifts from the torn seam. Its hinge follows the
 // same paper profile as the header, while the free corner swings outwards.
-function cornerFold(deck, tear, fibers, random) {
+function cornerFold(deck, tear, random) {
   const { width, cut, ripY, borderWidth } = tear;
   const left = Math.round(width * (.41 + random() * .06));
   const right = Math.round(width - borderWidth * .14);
@@ -251,20 +475,48 @@ function cornerFold(deck, tear, fibers, random) {
   const top = ripY(right) - rise * .78;
   const bottom = ripY(left);
   const height = Math.round(bottom - top + rise * .79);
-  const flap = document.createElement('div');
-  flap.className = 'paper-corner';
-  flap.setAttribute('aria-hidden', 'true');
-  const sheet = document.createElement('div');
   const tip = .59 + random() * .06;
-  const points = ['0 ' + (bottom - top) + 'px', '100% 0', '94% 19%', '79% 57%', `${tip * 100}% 100%`];
+  const points = [[0, bottom - top], [span, 0], [.94 * span, .19 * height], [.79 * span, .57 * height], [tip * span, height]];
   for (let x = Math.floor(span * tip) - 2; x > 0; x -= 2) {
     const t = x / (span * tip);
     const y = ripY(left + x) - top + t ** 3 * (height + top - ripY(Math.floor(left + span * tip)));
-    points.push(`${x}px ${(y + random() * 4).toFixed(1)}px`);
+    points.push([x, y + random() * 4]);
   }
-  sheet.style.clipPath = `polygon(${points.join(',')})`;
-  flap.style.cssText = `left:${left}px;top:${top}px;width:${span}px;height:${height}px;transform-origin:100% ${rise * .78}px`;
-  flap.append(sheet);
+
+  // Keep the shadow in the bitmap so scaling the corner never re-runs a
+  // blur or clips a full-size textured layer at every animation frame.
+  const pad = 40;
+  const sheet = layer(span, height);
+  sheet.beginPath();
+  for (const [x, y] of points) sheet.lineTo(x, y);
+  sheet.clip();
+  if (grain.naturalWidth) {
+    const tile = layer(610, Math.round(610 * grain.naturalHeight / grain.naturalWidth));
+    tile.drawImage(grain, 0, 0, tile.canvas.width, tile.canvas.height);
+    sheet.fillStyle = sheet.createPattern(tile.canvas, 'repeat');
+    sheet.fillRect(0, 0, span, height);
+    sheet.globalCompositeOperation = 'multiply';
+  }
+  function gradient(deg, stops) {
+    const angle = deg * Math.PI / 180;
+    const dx = Math.sin(angle), dy = -Math.cos(angle);
+    const length = Math.abs(span * dx) + Math.abs(height * dy);
+    const startX = (span - length * dx) / 2, startY = (height - length * dy) / 2;
+    const paint = sheet.createLinearGradient(startX, startY, span - startX, height - startY);
+    for (const [at, color] of stops) paint.addColorStop(at, color);
+    sheet.fillStyle = paint;
+    sheet.fillRect(0, 0, span, height);
+  }
+  gradient(163, [[.08, '#332521'], [.31, '#a69383'], [.47, '#f2eade'], [.62, '#cbbcb0'], [.85, '#584639']]);
+  sheet.globalCompositeOperation = 'source-over';
+  gradient(137, [[.56, 'transparent'], [.63, '#f6f1e655'], [.64, '#3b2b217a'], [.68, 'transparent']]);
+  const ctx = layer(span + pad * 2, height + pad * 2);
+  ctx.filter = 'contrast(1.48) drop-shadow(4px 12px 8px #170f09ad)';
+  ctx.drawImage(sheet.canvas, pad, pad);
+  const flap = ctx.canvas;
+  flap.className = 'paper-corner';
+  flap.setAttribute('aria-hidden', 'true');
+  flap.style.cssText = `left:${left - pad}px;top:${top - pad}px;transform-origin:${span + pad}px ${rise * .78 + pad}px`;
   deck.append(flap);
   const anchor = document.querySelector('#paper-anchor');
   const fixed = tear.outline.filter(([x]) => x < left).reverse().map(([x,y]) => `${x} ${y.toFixed(1)}`).join(',');
@@ -280,8 +532,7 @@ function cornerFold(deck, tear, fibers, random) {
       flap.hidden = amount < .015;
       if (flap.hidden) {
         if (release > 0) {
-          anchor.setAttribute('points', `0 0,${width} 0,${tear.svgOutline.split(',').reverse().join(',')}`);
-          fibers.style.removeProperty('mask-image');
+          anchor.setAttribute('points', `0 0,${width} 0,${tear.svgOutline}`);
         }
         return;
       }
@@ -294,13 +545,13 @@ function cornerFold(deck, tear, fibers, random) {
         return `${x} ${Math.min(y, folded + 3).toFixed(1)}`;
       });
       anchor.setAttribute('points', `0 0,${width} 0,${hinge.join(',')},${fixed}`);
-      fibers.style.maskImage = `linear-gradient(90deg, black ${pivot}px, transparent ${pivot + 20}px)`;
       flap.style.transform = `scale(${amount})`;
+      return pivot;
     },
   };
 }
 
-export async function playPaperPeel(poster, tear, simplified, seed) {
+export async function playPaperPeel(poster, tear, simplified, seed, fold) {
   if (simplified) {
     setPaperEdge(poster, tear, true);
     return;
@@ -310,44 +561,28 @@ export async function playPaperPeel(poster, tear, simplified, seed) {
   const arcBase = 3.04 + random() * .18;
   const creaseShift = random() * Math.PI * 2;
   const pace = pacedTear(random);
-  const overlay = document.createElement('div');
-  overlay.className = 'paper-peel';
-  overlay.style.clipPath = tear.lowerClip;
-  overlay.setAttribute('aria-hidden', 'true');
-  overlay.inert = true;
-  const shadow = document.createElement('div');
-  shadow.className = 'paper-shadow';
-  shadow.style.clipPath = tear.lowerClip;
-  const count = tear.mobile || navigator.hardwareConcurrency < 5 ? 6 : 8;
-  const facets = Array.from({ length: count }, () => createFacet(poster, overlay, tear.lowerClip));
-  poster.parentElement.append(shadow, overlay);
-  const { attached, fibers } = setPaperEdge(poster, tear, true);
-  const corner = cornerFold(poster.parentElement, tear, fibers, random);
+  const surface = curlSurface(poster.parentElement, tear, fold);
+  const attached = setPaperEdge(poster, tear, true);
+  const corner = cornerFold(poster.parentElement, tear, random);
 
   const end = curl + 18;
   function draw(progress, time) {
     const crease = tear.span + 10 - (tear.span + 10 - tear.ny * (tear.cut - 23) + end) * progress;
-    attached.setAttribute('points', strip(tear, -24, crease, false, true, ''));
-    fibers.style.clipPath = strip(tear, crease - 2, tear.span + 25);
+    attached.setAttribute('points', attachedPoints(tear, crease));
     const length = Math.max(0, Math.min(curl, tear.span - crease + 4));
     const tension = .43 * Math.sin(Math.PI * Math.min(1, time / .24));
     const ripples = .12 * Math.sin(progress * Math.PI * 9 + creaseShift);
     const arc = .12 + tension + (arcBase + ripples) * ease(Math.min(1, length / (curl * .73)));
-    const bulge = length / arc * Math.sin(Math.min(arc, Math.PI / 2));
-    const position = (crease + bulge) / tear.span * 100;
-    const reach = (24 + length * .35) / tear.span * 100;
-    shadow.style.background = `linear-gradient(${tear.angle}deg, transparent ${position - 8}%, #130d0bca ${position}%, #21161361 ${position + reach * .47}%, transparent ${position + reach}%)`;
-    facets.forEach((facet, index) => bendFacet(facet, tear, crease, index, count, arc, length));
-    corner.draw(crease, progress);
+    surface.draw(crease, arc, length);
+    tear.fibers.reveal(crease - 2, corner.draw(crease, progress));
   }
 
   try {
     await animatePaper(tear.mobile ? 420 : 755 + random() * 80, time => draw(pace(time), time));
   } finally {
     setPaperEdge(poster, tear, true);
-    overlay.remove();
+    surface.canvas.remove();
     corner.flap.remove();
-    shadow.remove();
   }
 }
 
